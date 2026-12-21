@@ -319,6 +319,7 @@
       setState("added");
       showMessage("Twój Nanulak dołączył do reszty ↓");
       addBtn.disabled = true;
+      draw.dispatchEvent(new CustomEvent("nanulak:added"));
     });
 
     function showMessage(text, tone) {
@@ -354,6 +355,46 @@
     setState("empty");
   }
 
+  /* --- 2b. Popup z rysowaniem (pion: mobile i tablet pionowo) ------------- */
+  // To samo pole rysowania co na poziomie: przy otwarciu przenosimy sekcję
+  // .draw do okna, przy zamknięciu wraca na swoje miejsce. Rysunek zostaje.
+  const popup = document.querySelector(".popup");
+  const cta = document.querySelector(".draw-cta");
+  const landscape = window.matchMedia("(min-width: 1000px) and (min-aspect-ratio: 1/1)");
+  if (popup && cta && draw && typeof popup.showModal === "function") {
+    const home = document.createComment("draw");
+    draw.before(home);
+    const modal = popup.querySelector(".popup__modal");
+    const ctaMessage = cta.querySelector(".draw-cta__message");
+    let ctaTimer = 0;
+
+    cta.querySelector('[data-action="open-draw"]').addEventListener("click", () => {
+      ctaMessage.textContent = "";
+      modal.appendChild(draw);
+      popup.showModal();
+      draw.querySelector(".draw__label").scrollIntoView?.({ block: "nearest" });
+    });
+    popup.querySelector('[data-action="close-draw"]').addEventListener("click", () => popup.close());
+    // klik w przyciemnienie (poza oknem) zamyka; rysunek i tak zostaje
+    popup.addEventListener("click", (e) => { if (e.target === popup) popup.close(); });
+    popup.addEventListener("close", () => home.after(draw));
+    landscape.addEventListener("change", (e) => { if (e.matches && popup.open) popup.close(); });
+
+    draw.addEventListener("nanulak:added", () => {
+      if (!popup.open) return;
+      popup.close();
+      clearTimeout(ctaTimer);
+      ctaMessage.textContent = "Twój Nanulak dołączył do reszty ↑";
+      ctaTimer = setTimeout(() => { ctaMessage.textContent = ""; }, 6000);
+      slider?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+  }
+
+  /* --- 2c. Hover: długość ścieżek podkreśleń do animacji rysowania ---------- */
+  document.querySelectorAll(".mark__trace").forEach((path) => {
+    path.style.setProperty("--len", `${Math.ceil(path.getTotalLength() + 2)}px`);
+  });
+
   /* --- Warstwa 3: model szkiców, ładowany leniwie ------------------------- */
   const SOFT_MESSAGE = "Ten miś chyba się nie zmieści, spróbuj jeszcze raz.";
   let modelScript = null;
@@ -361,7 +402,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211037";
+        s.src = "assets/js/guard-model.js?v=202612211051";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -429,7 +470,12 @@
       bins[Math.floor((a / (Math.PI * 2)) * BINS) % BINS].push(Math.hypot(x - C, y - C));
     }
     const covered = bins.filter((b) => b.length).length;
-    if (covered / BINS < 0.85) return reject(CLOSE, "not-closed");
+    //    Test topologiczny zamiast „kąt po kącie”: rysunek idzie na siatkę,
+    //    kreski są lekko pogrubione (domykają przerwy do ~3% płótna), a potem
+    //    „zalewamy” płótno od krawędzi. Buzia musi zostać sucha, czyli być
+    //    w środku konturu. Dzięki temu przechodzą kontury z kilku kresek,
+    //    nakładki, kontur zahaczający o pyszczek i dodatki (kokardki, rumieńce).
+    if (!covered || !enclosesFace(all, C, FACE_R)) return reject(CLOSE, "not-closed");
 
     // c) jedna warstwa konturu: napis lub kilka kształtów daje wiele warstw na promieniu
     let multi = 0;
@@ -457,6 +503,44 @@
     if (ink > 2 * Math.PI * median * 3.2) return reject(SOFT, "too-much-ink");
 
     return { ok: true };
+  }
+
+  // Czy kontur otacza buzię: zalewanie od krawędzi siatki 120×120.
+  // Buzia jest „w środku”, jeśli zalanie nie dotarło do nosa i do większości
+  // punktów na brzegu buzi (sam obrys pyska wokół nosa nie wystarczy).
+  function enclosesFace(points, C, R) {
+    const N = 120, PAD = 2;               // promień pogrubienia w kratkach
+    const wall = new Uint8Array(N * N);
+    for (const [x, y] of points) {
+      const cx = Math.round(x * (N - 1)), cy = Math.round(y * (N - 1));
+      for (let dy = -PAD; dy <= PAD; dy++) for (let dx = -PAD; dx <= PAD; dx++) {
+        if (dx * dx + dy * dy > PAD * PAD + 1) continue;
+        const gx = cx + dx, gy = cy + dy;
+        if (gx >= 0 && gy >= 0 && gx < N && gy < N) wall[gy * N + gx] = 1;
+      }
+    }
+    const wet = new Uint8Array(N * N);
+    const stack = [];
+    for (let i = 0; i < N; i++) stack.push(i, (N - 1) * N + i, i * N, i * N + N - 1);
+    while (stack.length) {
+      const k = stack.pop();
+      if (wet[k] || wall[k]) continue;
+      wet[k] = 1;
+      const x = k % N, y = (k - x) / N;
+      if (x > 0) stack.push(k - 1);
+      if (x < N - 1) stack.push(k + 1);
+      if (y > 0) stack.push(k - N);
+      if (y < N - 1) stack.push(k + N);
+    }
+    const isWet = (x, y) => wet[Math.round(y * (N - 1)) * N + Math.round(x * (N - 1))];
+    if (isWet(0.501, 0.519)) return false;
+    let dry = 0;
+    const S = 48;
+    for (let i = 0; i < S; i++) {
+      const a = (i / S) * Math.PI * 2;
+      if (!isWet(C + Math.cos(a) * R, C + Math.sin(a) * R)) dry++;
+    }
+    return dry / S >= 0.6;
   }
 
   // Tusz wewnątrz buzi: długość, łączny kąt zakrętów i pokrycie siatki 10×10
@@ -548,17 +632,24 @@
     });
   }
 
+  // Równe próbkowanie co `step` wzdłuż kreski. Odległość się sumuje, więc
+  // gęsto zapisane punkty (powolne, staranne rysowanie) nie znikają.
   function resample(list, step) {
     const out = [];
     for (const st of list) {
       const p = st.points;
       out.push([p[0][0], p[0][1]]);
+      let carry = 0;
       for (let i = 1; i < p.length; i++) {
         const [x0, y0] = p[i - 1];
         const [x1, y1] = p[i];
         const d = Math.hypot(x1 - x0, y1 - y0);
-        const n = Math.floor(d / step);
-        for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+        let t = step - carry;
+        while (t <= d) {
+          out.push([x0 + ((x1 - x0) * t) / d, y0 + ((y1 - y0) * t) / d]);
+          t += step;
+        }
+        carry = d - (t - step);
       }
     }
     return out;
@@ -589,7 +680,7 @@
     shuffle(items);
     let offset = 0, setWidth = 0, stride = 0;
     let dragging = false, startX = 0, startOffset = 0, moved = false;
-    let hover = false, resumeAt = 0, last = performance.now();
+    let resumeAt = 0, last = performance.now();
 
     function shuffle(a) {
       for (let i = a.length - 1; i > 0; i--) {
@@ -624,7 +715,9 @@
     function tick(now) {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      if (!dragging && !hover && now >= resumeAt) {
+      // Taśma jedzie zawsze; zatrzymuje ją tylko przeciąganie (i chwilę po nim).
+      // Bez pauzy na najechanie myszą: Radek chce, żeby misie płynęły cały czas.
+      if (!dragging && now >= resumeAt) {
         // przy „ograniczeniu ruchu” w systemie taśma jedzie wolniej, ale jedzie
         offset += SPEED * (reduced.matches ? 0.5 : 1) * dt;
         apply();
@@ -654,8 +747,6 @@
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     root.addEventListener("click", (e) => { if (moved) e.preventDefault(); }, true);
-    root.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover = true; });
-    root.addEventListener("pointerleave", () => { hover = false; });
     root.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       e.preventDefault();
@@ -678,14 +769,14 @@
     requestAnimationFrame(tick);
 
     return {
-      // Nowy miś staje na lewej krawędzi taśmy, żeby autor od razu go zobaczył
+      // Nowy miś staje pierwszy (na lewej krawędzi), a taśma jedzie dalej
       add(li) {
         li.classList.add("slider__item--new");
         const at = stride ? Math.ceil(offset / stride) % items.length : 0;
         items.splice(at, 0, li);
         build();
         offset = at * stride;
-        resumeAt = performance.now() + 2500;
+        resumeAt = 0;          // bez pauzy: taśma od razu jedzie dalej
         apply();
       },
     };

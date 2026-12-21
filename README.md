@@ -64,3 +64,15 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
   inaczej trzymaj je wyłącznie na serwerze.
 - **Obrazek OG:** `og-image.png` (1200×630) jest podpięty pod adresy GitHub Pages. Po przeniesieniu na docelową domenę podmień `https://piolun-00.github.io/nanulak_01/` w meta tagach `index.html`.
 - **BIP i deklaracja dostępności:** w ostatecznej wersji strony.
+
+## Testy strażnika rysunku
+
+Przy każdej zmianie w `checkBear` (assets/js/main.js):
+
+```
+python3 -m http.server 8080     # w katalogu repo
+node tests/guard.test.js        # w drugim terminalu (wymaga Playwright)
+```
+
+Zestaw obejmuje prawdziwe rysunki ze zgłoszeń (miś z koroną, miś z kokardką
+i rumieńcem), 16 misiów z Figmy oraz przypadki, które muszą być odrzucone.

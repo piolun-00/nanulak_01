@@ -28,6 +28,7 @@
   --color-paper: oklch(1 0 0);
   --color-ink-muted: oklch(0.85 0 0);
   --color-ink-disabled: oklch(0.72 0 0);
+  --color-line: oklch(0.92 0 0);         /* #e6e6e6, ramka płótna w popupie */
 
   --font-sans: "ABC Areal", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   --font-mono: "ABC Areal Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -171,20 +172,36 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .info__contact--phone-2 .info__mark {
   left: 0.292em; top: 0.217em; width: 7.027em; height: 0.894em;
 }
-/* Animacja „rysowania ręką”: podkreślenie odsłania się od lewej do prawej,
-   jakby ktoś je właśnie kreślił; po zjechaniu kursorem szybko znika. */
+/* Animacja „rysowania ręką”: podkreślenie rysuje się wzdłuż własnej kreski,
+   od jej początku do końca (pętle też). Maska SVG to linia środkowa pędzla;
+   JS mierzy jej długość (--len), a CSS przesuwa stroke-dashoffset do zera.
+   Po zjechaniu kursorem podkreślenie szybko gaśnie. */
 .info__mark,
 .draw__mark {
-  clip-path: inset(0 100% 0 0);
-  transition: opacity 180ms ease, clip-path 0s linear 180ms;
+  overflow: visible;
+  transition: opacity 180ms ease;
 }
-.info__contact--email .info__mark { clip-path: inset(0 0 0 100%); } /* odbita lustrzanie */
+.mark__trace {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: var(--len, 1000) var(--len, 1000);
+  stroke-dashoffset: var(--len, 1000);
+  transition: stroke-dashoffset 0s linear 180ms;
+}
+.info__mark .mark__trace { --dur: 820ms; }
+.draw__mark .mark__trace { --dur: 420ms; }
 @media (hover: hover) {
   .info__contact:hover .info__mark,
   .draw__action:not(:disabled):hover .draw__mark {
     opacity: 1;
-    clip-path: inset(0 0 0 0);
-    transition: opacity 0s, clip-path 520ms cubic-bezier(.45, .05, .25, 1);
+    transition: opacity 0s;
+  }
+  .info__contact:hover .mark__trace,
+  .draw__action:not(:disabled):hover .mark__trace {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset var(--dur) cubic-bezier(.5, .1, .3, 1);
   }
 }
 
@@ -268,6 +285,126 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 }
 .status--closed .status__icon { background-image: url("../img/icons/status-closed.svg"); }
 
+/* --- draw: płótno (wspólne dla kolumny na poziomie i popupu w pionie) ----- */
+.draw__canvas {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: url("../img/icons/cursor-pencil.svg") 6 26, crosshair;
+}
+.draw__surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* buzia zawsze 38,55% boku, tak samo jak 64/166 w komponencie bear.
+   Tło buzi jest przezroczyste: kreska prześwituje spod niej. */
+.draw__face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38.554%;
+  height: 38.554%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* --- Pion: przycisk „Narysuj swojego Nanulaka” pod misiami ------------------ */
+.draw-cta {
+  order: 1;
+  margin-top: 32px;
+  padding: 0 var(--gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.draw-cta__message {
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  font-weight: 500;
+  line-height: 17px;
+  font-variation-settings: "DRKM" 0;
+  margin-bottom: 12px;
+}
+.draw-cta__message:empty { display: none; }
+.draw__action--draw .icon--draw { overflow: visible; }
+
+/* --- Popup z rysowaniem (Figma: popup--tablet-portrait / popup--mobile) -------- */
+.popup {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.popup[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.popup::backdrop { background: var(--color-ink); }
+html:has(.popup[open]) { overflow: hidden; }
+
+/* „Zamknij”: osobno w prawym górnym rogu ekranu, na białym polu.
+   Zmiana położenia = tylko ta reguła. */
+.popup .popup__close {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  padding: 8px 12px;
+  background: var(--color-paper);
+}
+
+.popup__modal {
+  width: min(640px, calc(100% - 2 * var(--gutter)));
+  background: var(--color-paper);
+  padding: 16px;
+}
+.popup .draw {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 24px;
+}
+.popup .draw__label { order: 0; }
+.popup .draw__canvas {
+  order: 1;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-line);
+}
+.popup .draw__actions {
+  order: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.popup .draw__confirmation {
+  order: 3;
+  display: none;
+  margin-top: -8px;
+}
+.popup .draw[data-state="rejected"] .draw__confirmation { display: block; }
+.popup .draw__label-text--touch { display: none; }
+@media (pointer: coarse) {
+  .popup .draw__label-text--mouse { display: none; }
+  .popup .draw__label-text--touch { display: inline; }
+  .popup .draw__canvas { cursor: auto; }
+}
+
 /* ==========================================================================
    Mobile (telefon pionowo)
    ========================================================================== */
@@ -283,6 +420,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
   .info { gap: 24px; }
   .info__br-mobile { display: inline; }
+
+  .draw-cta { margin-top: 24px; }
+  /* popup na telefonie: cały ekran biały, treść przypięta do góry pod „Zamknij” */
+  .popup { background: var(--color-paper); }
+  .popup[open] { align-items: flex-start; }
+  .popup::backdrop { background: var(--color-paper); }
+  .popup__modal { width: 100%; padding: 72px var(--gutter) 16px; }
   .info__contacts { gap: 8px; }
   .footer { padding-top: 96px; }
 }
@@ -345,6 +489,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .info > * + * { margin-top: calc(var(--text-xl) * 0.8); }
   .info__contacts { flex-direction: row; gap: calc(var(--text-xl) * 0.3); }
 
+  .draw-cta, .popup { display: none !important; }
+
   /* --- draw ----------------------------------------------------------------- */
   .draw {
     position: relative;
@@ -366,38 +512,15 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .draw__label-text--touch { display: none; }
 
   .draw__canvas {
-    position: relative;
     flex: 0 0 auto;
     width: min(100cqw, 100cqh);
     height: min(100cqw, 100cqh);
-    overflow: hidden;
-    touch-action: none;
-    cursor: url("../img/icons/cursor-pencil.svg") 6 26, crosshair;
-  }
-  .draw__surface {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  /* buzia zawsze 38,55% boku, tak samo jak 64/166 w komponencie bear.
-     Tło buzi jest przezroczyste: kreska prześwituje spod niej. */
-  .draw__face {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 38.554%;
-    height: 38.554%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    user-select: none;
-    -webkit-user-select: none;
   }
 
   .draw__confirmation {
     position: absolute;
-    left: 0;
-    bottom: 82px; /* nad akcjami, jak w stanie draw--added */
+    left: 20px;
+    bottom: 48px; /* nad akcjami */
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
@@ -408,12 +531,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
   .draw__actions {
     position: absolute;
-    left: 0;
-    bottom: 13px;
+    left: 20px;
+    right: 20px;
+    bottom: 12px;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
     z-index: 1;
   }
 }
@@ -426,7 +550,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .draw__label-text--touch { display: inline; }
   .draw__canvas { cursor: auto; }
   .draw__actions { bottom: 2px; }
-  .draw__confirmation { bottom: 71px; }
+  .draw__confirmation { bottom: 38px; }
 }
 
 /* --- draw__action ------------------------------------------------------------ */
