@@ -1,0 +1,431 @@
+/* ==========================================================================
+   Nanulak — zaślepka „Pracujemy nad nową stroną”
+   Nazewnictwo BEM, tokeny 1:1 z kolekcji zmiennych „Nanulak” w Figmie.
+   ========================================================================== */
+
+/* --- Fonty ---------------------------------------------------------------
+   ABC Areal / ABC Areal Mono (Dinamo) to fonty licencjonowane, dlatego nie ma
+   ich w publicznym repo. Wgraj pliki webfont do /assets/fonts/ (nazwy niżej),
+   a do tego czasu strona użyje fontów systemowych z listy zapasowej. */
+@font-face {
+  font-family: "ABC Areal";
+  src: local("ABC Areal Variable"), local("ABCAreal-Variable"),
+       url("/assets/fonts/ABCArealVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ABC Areal Mono";
+  src: local("ABC Areal Mono Variable"), local("ABCArealMono-Variable"),
+       url("/assets/fonts/ABCArealMonoVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* --- Tokeny --------------------------------------------------------------- */
+:root {
+  --color-ink: oklch(0.20 0 0);
+  --color-paper: oklch(1 0 0);
+  --color-ink-muted: oklch(0.85 0 0);
+  --color-ink-disabled: oklch(0.72 0 0);
+
+  --font-sans: "ABC Areal", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-mono: "ABC Areal Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --gutter: 16px;
+  --gap: 12px;
+
+  /* typografia */
+  --text-xl: 40px;          /* info */
+  --text-s: 14px;           /* mono: etykiety, akcje */
+  --text-xs: 12px;          /* mono: stopka */
+  --tracking-xl: -0.013em;
+  --tracking-xs: -0.01em;
+
+  /* miś */
+  --bear: 166px;
+  --canvas: 442px;
+}
+
+/* --- Reset ------------------------------------------------------------------ */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+h1, p, address, ul { margin: 0; padding: 0; }
+address { font-style: normal; }
+ul { list-style: none; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+
+/* --- Fokus (stan Focus z Figmy: ramka 2px, 6px od elementu, r=6) ------------ */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* --- Wspólne style tekstu --------------------------------------------------- */
+.notice,
+.footer__notice,
+.draw__label,
+.draw__confirmation,
+.draw__action-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  font-weight: 500;
+  line-height: 17px;
+  font-variation-settings: "DRKM" 0;
+}
+
+.info__name,
+.info__address,
+.info__contact,
+.info__hours {
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: var(--tracking-xl);
+}
+
+/* ==========================================================================
+   Układ bazowy = pion (mobile + tablet pionowo).
+   W pionie nie ma rysowania: komunikat na górze, slider, info, stopka.
+   ========================================================================== */
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 16px 0 24px;
+}
+
+.notice { padding: 0 var(--gutter); }
+
+.slider { order: 1; margin-top: 96px; }
+.placeholder__main { order: 2; margin-top: 32px; padding: 0 var(--gutter); }
+.footer { order: 3; margin-top: auto; padding: 96px var(--gutter) 0; }
+
+.draw { display: none; }
+.footer__notice { display: none; }
+
+/* --- info ------------------------------------------------------------------- */
+.info {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.info__br-mobile { display: none; }
+
+.info__contacts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.info__phones {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Telefony i e-mail obok siebie, gdy kolumna ma miejsce (desktop, tablet pion) */
+@container (min-width: 690px) {
+  .info__contacts { flex-direction: row; }
+  .info__contacts .info__phones { min-width: 8.575em; font-size: var(--text-xl); }
+}
+
+/* info__contact: odręczne podkreślenia w kolorach palety na hover */
+.info__contact {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  isolation: isolate;
+}
+.info__contact-text { position: relative; }
+.info__mark {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  opacity: 0;
+}
+.info__contact--email .info__mark {
+  left: 0.183em; top: 0.098em; width: 7.243em; height: 0.903em;
+  transform: scaleX(-1);
+  z-index: -1;
+}
+.info__contact--phone-1 .info__mark {
+  left: 0.009em; top: -0.08em; width: 6.735em; height: 1.139em;
+  transform: rotate(-2.55deg);
+}
+.info__contact--phone-2 .info__mark {
+  left: 0.292em; top: 0.217em; width: 7.027em; height: 0.894em;
+}
+@media (hover: hover) {
+  .info__contact:hover .info__mark { opacity: 1; }
+}
+
+/* --- slider ----------------------------------------------------------------- */
+.slider {
+  --bear: 270px;
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.slider::-webkit-scrollbar { display: none; }
+.slider:focus-visible { outline-offset: -2px; border-radius: 0; }
+
+.slider__track {
+  display: flex;
+  gap: var(--gap);
+  width: max-content;
+}
+.slider__item {
+  flex: 0 0 auto;
+  width: var(--bear);
+  height: var(--bear);
+  scroll-snap-align: start;
+}
+.slider__item img {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.slider__item--new img { animation: bear-in 600ms cubic-bezier(.2, .8, .2, 1.2) both; }
+@keyframes bear-in {
+  from { transform: scale(.6) rotate(-8deg); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+/* --- footer ----------------------------------------------------------------- */
+.footer__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--gap);
+}
+.footer__links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.footer__link,
+.footer__copy,
+.status__text {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: var(--tracking-xs);
+  font-variation-settings: "DRKM" 0;
+  white-space: nowrap;
+}
+.footer__link { position: relative; }
+@media (hover: hover) {
+  .footer__link:hover { text-decoration: underline; text-decoration-color: var(--color-ink-muted); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+}
+
+/* status: otwarte / zamknięte */
+.status {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  padding-left: 29px;
+}
+.status__icon {
+  position: absolute;
+  left: 0;
+  top: -5.5px;
+  width: 24px;
+  height: 24px;
+  background: url("/assets/img/icons/status-open.svg") center / contain no-repeat;
+}
+.status--closed .status__icon { background-image: url("/assets/img/icons/status-closed.svg"); }
+
+/* ==========================================================================
+   Mobile (telefon pionowo)
+   ========================================================================== */
+@media (max-width: 599px) {
+  :root { --text-xl: 28px; }
+
+  /* jeden duży miś + drugi zagląda zza krawędzi */
+  .slider {
+    --bear: min(270px, calc(100vw - 2 * var(--gutter) - 56px));
+    margin-top: 40px;
+    scroll-padding: 0 var(--gutter);
+  }
+  .slider__track { gap: 0; padding: 0 var(--gutter); }
+
+  .info { gap: 24px; }
+  .info__br-mobile { display: inline; }
+  .info__contacts { gap: 8px; }
+  .footer { padding-top: 96px; }
+}
+
+/* ==========================================================================
+   Poziom: desktop i tablet poziomo — dwie kolumny + rysowanie
+   ========================================================================== */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  .placeholder {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    align-content: space-between;
+    padding: 32px 0 12px;
+    height: 100vh;
+    height: 100svh;
+    min-height: 620px;
+  }
+  .notice { display: none; }
+
+  .placeholder__main {
+    order: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--gap);
+  }
+
+  .slider {
+    --bear: 166px;
+    order: 0;
+    margin: 0;
+    scroll-snap-type: none;
+    cursor: grab;
+  }
+  .slider.is-dragging { cursor: grabbing; }
+  .slider__item { scroll-snap-align: none; }
+
+  .footer {
+    order: 0;
+    margin: 0;
+    padding: 0 var(--gutter);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--gap);
+    align-items: baseline;
+  }
+  .footer__notice { display: block; }
+  .footer__meta { align-items: baseline; }
+
+  /* --- draw ----------------------------------------------------------------- */
+  .draw {
+    --canvas: clamp(300px, calc(100svh - 368px), 442px);
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    height: var(--canvas);
+    min-width: 0;
+  }
+  .draw__label {
+    position: absolute;
+    left: 0;
+    top: 16px;
+    white-space: nowrap;
+  }
+  .draw__label-text--touch { display: none; }
+
+  .draw__canvas {
+    position: relative;
+    flex: 0 0 auto;
+    width: var(--canvas);
+    height: var(--canvas);
+    overflow: hidden;
+    touch-action: none;
+    cursor: url("/assets/img/icons/cursor-pencil.svg") 4 17, crosshair;
+  }
+  .draw__surface {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* buzia zawsze 38,55% boku — tak samo jak 64/166 w komponencie bear */
+  .draw__face {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 38.554%;
+    height: 38.554%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .draw__confirmation {
+    position: absolute;
+    left: 0;
+    bottom: 82px; /* nad akcjami, jak w stanie draw--added */
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  .draw[data-state="added"] .draw__confirmation,
+  .draw[data-state="rejected"] .draw__confirmation { opacity: 1; }
+
+  .draw__actions {
+    position: absolute;
+    left: 0;
+    bottom: 13px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+/* Tablet poziomo: rysowanie palcem, większe płótno, kontakty w kolumnie */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
+  .draw { --canvas: clamp(300px, calc(100svh - 348px), 486px); }
+  .draw__label-text--mouse { display: none; }
+  .draw__label-text--touch { display: inline; }
+  .draw__canvas { cursor: auto; }
+  .draw__actions { bottom: 2px; }
+  .draw__confirmation { bottom: 71px; }
+}
+
+/* --- draw__action ------------------------------------------------------------ */
+.draw__action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.draw__action-icon { flex: 0 0 auto; width: 20px; height: 20px; }
+.draw__action:disabled { color: var(--color-ink-disabled); cursor: default; }
+
+.draw__mark {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  opacity: 0;
+}
+.draw__action--reset .draw__mark { left: 7.1px; top: 17.2px; width: 144.5px; height: 6.1px; }
+.draw__action--add .draw__mark { left: 3px; top: 15.6px; width: 151.2px; height: 7.2px; }
+@media (hover: hover) {
+  .draw__action:not(:disabled):hover .draw__mark { opacity: 1; }
+}
+
+/* --- Ruch ------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

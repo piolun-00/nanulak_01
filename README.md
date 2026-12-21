@@ -1,0 +1,57 @@
+# Nanulak — zaślepka „Pracujemy nad nową stroną”
+
+Tymczasowa strona Publicznego Przedszkola Niesamorządowego Nanulak w Krakowie.
+Statyczny HTML + CSS + JS, bez frameworka, bez kroku budowania i bez bazy danych.
+Projekt: Figma „Scratchpad”, strona „Nanulak www” (sekcje 01–04).
+
+## Uruchomienie lokalne
+
+```sh
+python3 -m http.server 8080
+# http://localhost:8080
+```
+
+Ścieżki są absolutne (`/assets/...`), więc stronę serwujemy z katalogu głównego domeny.
+
+## Struktura
+
+```
+index.html               jedna strona, BEM
+assets/css/main.css      tokeny (OKLCH), układy: pion / mobile / poziom
+assets/js/main.js        status, rysowanie, strażnik rysunku, slider
+assets/img/bears/        16 misiów + buzia (SVG, odchudzone svgo)
+assets/img/marks/        odręczne podkreślenia na hover
+assets/img/icons/        status, kursor-ołówek
+assets/fonts/            tu trafiają licencjonowane webfonty (patrz niżej)
+favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.webmanifest
+```
+
+## Układy (breakpointy)
+
+| Widok | Warunek | Co się dzieje |
+|---|---|---|
+| Desktop | ≥ 1000 px szerokości, poziomo, mysz | Dwie kolumny, płótno 442 px, kursor-ołówek |
+| Tablet poziomo | jw. + ekran dotykowy | Płótno 486 px, „Narysuj palcem…”, kontakty w kolumnie |
+| Tablet pionowo | < 1000 px albo pion, ≥ 600 px | Bez rysowania, komunikat na górze, misie 270 px |
+| Mobile | < 600 px | Jak tablet pion, tekst 28 px, jeden duży miś + drugi zagląda |
+
+## Rysowanie i bezpieczeństwo
+
+1. **Brak bazy danych.** Narysowane misie zapisują się tylko w `localStorage`
+   przeglądarki autora (max 12). Nikt inny ich nie zobaczy.
+2. **Ograniczenie formy.** Buzia jest stała, a rysunek jest przycinany do
+   pierścienia wokół niej — środka nie da się zamazać.
+3. **Strażnik kształtu** (`checkBear` w `main.js`). Biała lista zamiast czarnej:
+   przechodzi tylko kontur, który obiega buzię, jest jedną warstwą, jest zwarty
+   (uszy tak, długie wypustki nie) i ma rozsądną ilość tuszu (≤ 8 kresek).
+4. **Miękka odpowiedź.** Odrzucony rysunek dostaje „Ten miś chyba się nie zmieści,
+   spróbuj jeszcze raz.” — bez podpowiedzi, który warunek nie przeszedł.
+
+## Do zrobienia
+
+- **Fonty:** ABC Areal Variable i ABC Areal Mono Variable (Dinamo) wymagają
+  licencji web. Wgraj `ABCArealVariable.woff2` i `ABCArealMonoVariable.woff2`
+  do `assets/fonts/`. Repo jest publiczne, więc tylko jeśli licencja na to pozwala;
+  inaczej trzymaj je wyłącznie na serwerze.
+- **Obrazek OG:** dodaj `og-image.png` (1200×630) i odkomentuj meta `og:image` w `index.html`.
+- **BIP i deklaracja dostępności:** w ostatecznej wersji strony.
