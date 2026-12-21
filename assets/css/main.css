@@ -310,6 +310,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     margin: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: var(--gap);
     min-height: 0;
   }
@@ -352,7 +353,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     align-items: center;
     min-width: 0;
     min-height: 0;
-    height: 100%;
+    align-self: stretch;
     container-type: size;
   }
   .draw__label {
@@ -371,7 +372,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     height: min(100cqw, 100cqh);
     overflow: hidden;
     touch-action: none;
-    cursor: url("../img/icons/cursor-pencil.svg") 4 17, crosshair;
+    cursor: url("../img/icons/cursor-pencil.svg") 6 26, crosshair;
   }
   .draw__surface {
     position: absolute;

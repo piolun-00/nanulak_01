@@ -307,7 +307,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js";
+        s.src = "assets/js/guard-model.js?v=202612211031";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -421,7 +421,7 @@
      (razem z własnymi misiami). Pętla bez szwu: za oryginalnym zestawem stoi
      jego kopia (aria-hidden), a przesunięcie liczymy modulo szerokość zestawu.
      Myszą i palcem można taśmę przeciągnąć, strzałkami przewinąć o misia.
-     Przy prefers-reduced-motion taśma stoi. */
+     Przy prefers-reduced-motion taśma jedzie o połowę wolniej. */
   const marquee = slider && track ? createMarquee(slider, track) : null;
 
   function createMarquee(root, list) {
@@ -466,8 +466,9 @@
     function tick(now) {
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
-      if (!dragging && !hover && !reduced.matches && now >= resumeAt) {
-        offset += SPEED * dt;
+      if (!dragging && !hover && now >= resumeAt) {
+        // przy „ograniczeniu ruchu” w systemie taśma jedzie wolniej, ale jedzie
+        offset += SPEED * (reduced.matches ? 0.5 : 1) * dt;
         apply();
       }
       requestAnimationFrame(tick);
