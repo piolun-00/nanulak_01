@@ -9,15 +9,15 @@
    a do tego czasu strona użyje fontów systemowych z listy zapasowej. */
 @font-face {
   font-family: "ABC Areal";
-  src: local("ABC Areal Variable"), local("ABCAreal-Variable"),
-       url("/assets/fonts/ABCArealVariable.woff2") format("woff2");
+  src: local("ABC Areal Variable"), local("ABCAreal-Variable");
+  /* po wgraniu pliku: , url("../fonts/ABCArealVariable.woff2") format("woff2") */
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: "ABC Areal Mono";
-  src: local("ABC Areal Mono Variable"), local("ABCArealMono-Variable"),
-       url("/assets/fonts/ABCArealMonoVariable.woff2") format("woff2");
+  src: local("ABC Areal Mono Variable"), local("ABCArealMono-Variable");
+  /* po wgraniu pliku: , url("../fonts/ABCArealMonoVariable.woff2") format("woff2") */
   font-weight: 100 900;
   font-display: swap;
 }
@@ -254,9 +254,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   top: -5.5px;
   width: 24px;
   height: 24px;
-  background: url("/assets/img/icons/status-open.svg") center / contain no-repeat;
+  background: url("../img/icons/status-open.svg") center / contain no-repeat;
 }
-.status--closed .status__icon { background-image: url("/assets/img/icons/status-closed.svg"); }
+.status--closed .status__icon { background-image: url("../img/icons/status-closed.svg"); }
 
 /* ==========================================================================
    Mobile (telefon pionowo)
@@ -349,7 +349,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     height: var(--canvas);
     overflow: hidden;
     touch-action: none;
-    cursor: url("/assets/img/icons/cursor-pencil.svg") 4 17, crosshair;
+    cursor: url("../img/icons/cursor-pencil.svg") 4 17, crosshair;
   }
   .draw__surface {
     position: absolute;

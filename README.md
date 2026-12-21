@@ -11,7 +11,7 @@ python3 -m http.server 8080
 # http://localhost:8080
 ```
 
-Ścieżki są absolutne (`/assets/...`), więc stronę serwujemy z katalogu głównego domeny.
+Ścieżki są względne, więc strona działa zarówno w katalogu głównym domeny, jak i pod podścieżką (np. GitHub Pages `/nanulak_01/`).
 
 ## Struktura
 
@@ -51,7 +51,7 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
 
 - **Fonty:** ABC Areal Variable i ABC Areal Mono Variable (Dinamo) wymagają
   licencji web. Wgraj `ABCArealVariable.woff2` i `ABCArealMonoVariable.woff2`
-  do `assets/fonts/`. Repo jest publiczne, więc tylko jeśli licencja na to pozwala;
+  do `assets/fonts/` i odkomentuj `url(...)` w `@font-face` (main.css). Repo jest publiczne, więc tylko jeśli licencja na to pozwala;
   inaczej trzymaj je wyłącznie na serwerze.
 - **Obrazek OG:** dodaj `og-image.png` (1200×630) i odkomentuj meta `og:image` w `index.html`.
 - **BIP i deklaracja dostępności:** w ostatecznej wersji strony.
