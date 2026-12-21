@@ -474,7 +474,9 @@ html:has(.popup[open]) { overflow: hidden; }
     padding: 32px 0 12px;
     height: 100vh;
     height: 100svh;
-    min-height: 640px;
+    /* Minimum: poniżej tej wysokości strona się przewija zamiast ściskać.
+       Przy 760 px płótno ma ok. 360 px, a tekst info 37 px. */
+    min-height: 760px;
   }
   .notice { display: none; }
 
@@ -512,7 +514,7 @@ html:has(.popup[open]) { overflow: hidden; }
      40 px przy 1440×810 i 1194×834. Rośnie z wysokością okna (jak płótno),
      a szerokość kolumny pilnuje, żeby nic się nie łamało. */
   .info {
-    --text-xl: min(4.9svh, 5.7cqw);
+    --text-xl: min(max(4.9svh, 37px), 5.7cqw); /* 37 px = 4,9% z min. 760 px */
     gap: 0;
   }
   .info > * + * { margin-top: calc(var(--text-xl) * 0.8); }
@@ -535,6 +537,7 @@ html:has(.popup[open]) { overflow: hidden; }
     container-type: size;
   }
   .draw > * { --edge: 36px; --size: min(100cqw, 100cqh - 2 * var(--edge)); }
+  .draw { min-height: calc(360px + 72px); } /* płótno nie mniejsze niż 360 px */
   .draw__label {
     position: absolute;
     left: 0;
@@ -583,7 +586,7 @@ html:has(.popup[open]) { overflow: hidden; }
 
 /* Tablet poziomo: rysowanie palcem, kontakty w kolumnie (węższa kolumna) */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
-  .info { --text-xl: min(4.9svh, 6.9cqw); }
+  .info { --text-xl: min(max(4.9svh, 37px), 6.9cqw); }
   .info__contacts { flex-direction: column; gap: calc(var(--text-xl) * 0.3); }
   .draw__label-text--mouse { display: none; }
   .draw__label-text--touch { display: inline; }
