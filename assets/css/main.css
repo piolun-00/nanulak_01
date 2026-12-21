@@ -321,15 +321,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   flex-direction: column;
   align-items: flex-start;
 }
+.draw-cta { position: relative; }
+/* Komunikat leży w odstępie nad przyciskiem (position: absolute), więc jego
+   pojawienie się i zniknięcie niczego na stronie nie przesuwa. */
 .draw-cta__message {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: calc(100% + 8px);
   font-family: var(--font-mono);
   font-size: var(--text-s);
   font-weight: 500;
   line-height: 17px;
   font-variation-settings: "DRKM" 0;
-  margin-bottom: 12px;
 }
-.draw-cta__message:empty { display: none; }
 .draw__action--draw .icon--draw { overflow: visible; }
 
 /* --- Popup z rysowaniem (Figma: popup--tablet-portrait / popup--mobile) -------- */
@@ -411,12 +416,14 @@ html:has(.popup[open]) { overflow: hidden; }
   align-items: center;
   gap: 16px;
 }
+/* miejsce na komunikat jest zarezerwowane: okno nie zmienia wysokości */
 .popup .draw__confirmation {
   order: 3;
-  display: none;
+  min-height: 17px;
   margin-top: -8px;
+  visibility: hidden;
 }
-.popup .draw[data-state="rejected"] .draw__confirmation { display: block; }
+.popup .draw[data-state="rejected"] .draw__confirmation { visibility: visible; }
 .popup .draw__label-text--touch { display: none; }
 @media (pointer: coarse) {
   .popup .draw__label-text--mouse { display: none; }
@@ -440,7 +447,9 @@ html:has(.popup[open]) { overflow: hidden; }
   .info { gap: 24px; }
   .info__br-mobile { display: inline; }
 
-  .draw-cta { margin-top: 24px; }
+  .draw-cta { margin-top: 28px; }
+  .draw-cta__message { bottom: calc(100% + 6px); }
+  .popup .draw__confirmation { min-height: 34px; } /* na wąskim ekranie 2 linie */
   /* popup na telefonie: cały ekran biały, treść przypięta do góry pod „Zamknij” */
   .popup { background: var(--color-paper); }
   .popup[open] { align-items: flex-start; }
