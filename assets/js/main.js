@@ -245,6 +245,10 @@
     }
 
     let activePointer = null, lastActivity = 0;
+    const sides = ["t", "r", "b", "l"];
+    function setEdges(v) {
+      sides.forEach((k, i) => canvasBox.style.setProperty("--edge-" + k, v[i].toFixed(2)));
+    }
     canvasBox.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       // Odrzucanie dłoni: rysuje jeden palec naraz, a tylko naprawdę duże pole
@@ -265,6 +269,7 @@
       const [x, y] = point(e);
       current = { points: [[x, y, 1]], t: performance.now(), seed: (Math.random() * 1e6) | 0, done: false };
       strokes.push(current);
+      canvasBox.classList.add("is-painting");
       hideMessage();
       setState("drawing");
       render(ctx, size);
@@ -292,6 +297,8 @@
     const end = (e) => {
       if (e && e.pointerId !== activePointer) return;
       activePointer = null;
+      canvasBox.classList.remove("is-painting");
+      setEdges([0, 0, 0, 0]);
       if (!current) return;
       current.done = true; // dopiero teraz wiadomo, gdzie kreska wysycha
       current = null;
@@ -374,9 +381,7 @@
     // tej krawędzi; krycie rośnie szybko z bliskością i dochodzi do pełnego
     // ok. 50 px przed krawędzią (--edge-t/r/b/l = 0…1).
     const EDGE_NEAR = 120;
-    const sides = ["t", "r", "b", "l"];
-    const setEdges = (v) => sides.forEach((k, i) =>
-      canvasBox.style.setProperty("--edge-" + k, v[i].toFixed(2)));
+
     const near = (d) => Math.min(1, Math.max(0, 1 - Math.abs(d) / EDGE_NEAR) * 1.7);
     document.addEventListener("pointermove", (e) => {
       // tylko podczas malowania (wciśnięta mysz / palec na płótnie)
@@ -399,7 +404,8 @@
     const clearEdges = () => setEdges([0, 0, 0, 0]);
     document.addEventListener("pointerup", clearEdges);
     document.addEventListener("pointercancel", clearEdges);
-    document.documentElement.addEventListener("pointerleave", () => setEdges([0, 0, 0, 0]));
+    document.documentElement.addEventListener("pointerleave", clearEdges);
+    window.addEventListener("blur", clearEdges);
 
     new ResizeObserver(resize).observe(canvasBox);
     setState("empty");
