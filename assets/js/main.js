@@ -251,7 +251,6 @@
       if (activePointer !== null && activePointer !== e.pointerId) return;
       if (e.pointerType === "touch" && (e.width > 44 || e.height > 44)) return;
       activePointer = e.pointerId;
-      loadModel();
       e.preventDefault();
       canvasBox.setPointerCapture(e.pointerId);
       const [x, y] = point(e);
@@ -318,14 +317,6 @@
       }
       addBtn.disabled = true;
       const out = await exportBear();
-      // Warstwa 3: model szkiców w przeglądarce (jeśli zdążył się wczytać)
-      const verdictModel = await modelCheck(out);
-      if (!verdictModel.ok) {
-        addBtn.disabled = false;
-        console.info("[strażnik] model", verdictModel.top);
-        showMessage(SOFT_MESSAGE + (location.hash.includes("debug") ? " [model]" : ""), "error");
-        return;
-      }
       const src = out.toDataURL("image/png");
       const list = [src, ...loadSaved()];
       save(list);
@@ -523,43 +514,19 @@
     path.style.setProperty("--len", `${Math.ceil(path.getTotalLength() + 2)}px`);
   });
 
-  /* --- Warstwa 3: model szkiców, ładowany leniwie ------------------------- */
-  const SOFT_MESSAGE = "Ten miś chyba się nie zmieści, spróbuj jeszcze raz.";
-  let modelScript = null;
-  function loadModel() {
-    if (!modelScript) {
-      modelScript = new Promise((resolve) => {
-        const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211152";
-        s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
-        s.onerror = () => resolve(null);
-        document.head.appendChild(s);
-      });
-    }
-    return modelScript;
-  }
-  // Model jest dodatkiem: gdy się nie wczyta albo nie zdąży, decyduje geometria.
-  async function modelCheck(canvasEl) {
-    try {
-      const timeout = new Promise((r) => setTimeout(() => r(null), 4000));
-      const model = await Promise.race([loadModel(), timeout]);
-      if (!model) return { ok: true, skipped: true };
-      return await Promise.race([model.check(canvasEl), timeout.then(() => ({ ok: true, skipped: true }))]);
-    } catch { return { ok: true, skipped: true }; }
-  }
-
   /* --- 3. Strażnik rysunku -------------------------------------------------
-     Przedszkole = zero ryzyka. Pierwsza warstwa to brak bazy danych: rysunek
-     zostaje wyłącznie w przeglądarce autora. Druga warstwa to ta funkcja.
-     Nie próbujemy rozpoznawać „brzydkich” rysunków (to wyścig, którego nie da
-     się wygrać heurystyką). Odwracamy logikę (biała lista zamiast czarnej):
-     przepuszczamy tylko to, co
-     geometrycznie jest konturem misia, czyli jedną, w miarę zwartą linię
-     wokół buzi. Napisy, osobne kształty obok buzi, długie wypustki i
-     bazgranie po buzi nie spełniają tych warunków i są odrzucane. */
-  // Filozofia (decyzja Radka, 21.12): domyślnie PRZEPUSZCZAJ, odrzucaj tylko
-  // przy wysokiej pewności. Zamalowania, kwiatki, rumieńce, uszy w środku to
-  // normalne detale. Progi są ustawione z zapasem; testy: tests/guard.test.js.
+     Decyzja Radka (21.12): zaślepka, więc zasady mają być luźne. Główną
+     ochroną jest brak bazy danych: narysowany miś zostaje wyłącznie
+     w przeglądarce autora (localStorage), nikt inny go nie zobaczy.
+     Odrzucamy tylko oczywiste przypadki:
+       • prawie pusty rysunek (kropka, kreseczka),
+       • zamazane płótno (ekstremalna ilość tuszu albo pokrycia).
+     Wcześniejsze reguły kształtu (kontur, buzia, pismo, sylwetka, limit kresek)
+     i model ML są wyłączone: odrzucały za dużo dobrych misiów.
+     Zostaje sprzątanie śmieci z dotyku i odrzucanie dłoni przy rysowaniu. */
+  const SOFT_MESSAGE = "Ten miś chyba się nie zmieści, spróbuj jeszcze raz.";
+  const EMPTY_MESSAGE = "Narysuj trochę więcej, zanim dodasz misia.";
+
   // Sprzątanie śmieci z dotyku (dłoń, drugi palec): krótkie kreski i kropki
   // daleko od głównego rysunku są usuwane, zamiast powodować odrzucenie.
   function removeTrash(list) {
@@ -573,326 +540,32 @@
     return list.filter((st) => len(st) >= SHORT || st.points.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
   }
 
+  const MIN_LENGTH = 0.25;   // ≈ 1/5 obwodu buzi: mniej to kropka albo kreseczka
+  const MAX_LENGTH = 60;     // tyle tuszu to już zamalowywanie całego płótna
+  const MAX_COVER = 0.6;     // ponad 60% płótna pokryte kreskami
+  const GRID = 24;
+
   function checkBear(list) {
     list = removeTrash(list);
-    const C = 0.5;
-    const FACE_R = FACE_RATIO / 2;      // ≈ 0,193
-    const BINS = 72;                     // co 5°
-    const all = resample(list, 0.006);
     const reject = (message, reason) => ({ ok: false, message, reason });
-    // Warstwa 4: miękka, jedna i ta sama odpowiedź. Nie mówimy, który warunek
-    // nie przeszedł, żeby nie uczyć, jak obejść strażnika.
-    const SOFT = SOFT_MESSAGE;
-    const CLOSE = "Obrysuj buzię dookoła, żeby miś miał głowę.";
-
-    // a) buzia jest przezroczysta i kreska prześwituje spod niej, ale rysować
-    //    po buzi nie wolno: dopuszczamy tylko drobne zahaczenia
-    const pts = all.filter(([x, y]) => Math.hypot(x - C, y - C) >= FACE_R * 0.92);
-    //    Detale (brwi, obwódka pyska, policzki) są OK. Blokujemy tylko to,
-    //    co wygląda na zamazywanie lub pisanie po buzi:
-    //    – za dużo tuszu (ponad ~2 obwody buzi),
-    //    – zamalowana powierzchnia (ponad 40% kratek siatki na buzi),
-    //    – „zygzak”: dużo zakrętów na krótkim odcinku (pismo, bazgroły).
-    const face = faceInk(list, C, FACE_R * 0.92);
-    const faceCirc = 2 * Math.PI * FACE_R;
-    if (face.length > faceCirc * 3.5) return reject(SOFT, "face-ink");
-    if (face.cover > 0.55) return reject(SOFT, "face-cover");
-    //      Zygzak liczymy tylko w środku buzi (nos, pysk): zamalowane rumieńce
-    //      przy brzegu buzi to detal, a bazgranie zasłania środek.
-    const core = faceInk(list, C, FACE_R * 0.55);
-    if (core.length > 2 * Math.PI * FACE_R * 0.55 * 1.2 && core.turn / core.length > 9 / FACE_R) return reject(SOFT, "face-scribble");
-    //    – zamknięty (lub prawie zamknięty, „U”) kształt na buzi większy niż
-    //      rumieniec: brwi i obwódka pyska to otwarte łuki, kontury rzeczy nie
-    //      (wyjątek: obwódka pyska dookoła nosa, jak w misiu 14 z Figmy)
-    const NOSE = [0.501, 0.519];
-    if (face.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && l.compact > 0.03 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "face-shape");
-    //    – ostre narożniki (litery, cyfry, gwiazdki); detale misia są łagodne
-    if (face.corners >= 8) return reject(SOFT, "face-writing");
-    // Bez obrysu głowy: Radek dopuszcza misie z samymi detalami twarzy
-    // (brwi, rumieńce, kły, zygzaki pod pyskiem). Wtedy wszystko musi leżeć
-    // blisko buzi, a reguły „nie bazgrać / nie pisać / bez kształtów” działają
-    // na całym tym obszarze.
-    if (!enclosesFace(all, C, FACE_R)) return detailsOnly();
-    if (pts.length < 40) return reject(CLOSE, "too-short");
-    if (list.length > 60) return reject(SOFT, "too-many-strokes");
-
-    // b) linia musi obiegać buzię dookoła
-    const bins = Array.from({ length: BINS }, () => []);
-    for (const [x, y] of pts) {
-      const a = (Math.atan2(y - C, x - C) + Math.PI * 2) % (Math.PI * 2);
-      bins[Math.floor((a / (Math.PI * 2)) * BINS) % BINS].push(Math.hypot(x - C, y - C));
-    }
-    const covered = bins.filter((b) => b.length).length;
-    //    Test topologiczny zamiast „kąt po kącie”: rysunek idzie na siatkę,
-    //    kreski są lekko pogrubione (domykają przerwy do ~3% płótna), a potem
-    //    „zalewamy” płótno od krawędzi. Buzia musi zostać sucha, czyli być
-    //    w środku konturu. Dzięki temu przechodzą kontury z kilku kresek,
-    //    nakładki, kontur zahaczający o pyszczek i dodatki (kokardki, rumieńce).
-    if (!covered) return reject(CLOSE, "not-closed");
-
-    // c) jedna warstwa konturu: napis lub kilka kształtów daje wiele warstw na promieniu
-    let multi = 0;
-    const outer = [];
-    for (const b of bins) {
-      if (!b.length) continue;
-      b.sort((p, q) => p - q);
-      let layers = 1;
-      for (let i = 1; i < b.length; i++) if (b[i] - b[i - 1] > 0.05) layers++;
-      if (layers >= 3) multi++;
-      outer.push(b[b.length - 1]);
-    }
-    if (multi / covered > 0.45) return reject(SOFT, "multi-layer");
-
-    // d) zwarta sylwetka: uszy są OK, długie wypustki już nie
-    const sorted = outer.slice().sort((p, q) => p - q);
-    const median = sorted[Math.floor(sorted.length / 2)];
-    const max = sorted[sorted.length - 1];
-    if (max / median > 1.9) return reject(SOFT, "protrusion");
-    const longBins = outer.filter((r) => r > median * 1.45).length;
-    if (longBins / covered > 0.3) return reject(SOFT, "elongated");
-
-    // d2) sylwetka „fallusa”: dwa płaty z wcięciem NA DOLE i zwężająca się
-    //     kopuła u góry. Misie mają wcięcie (między uszami) tylko u góry.
-    if (phallicSilhouette(bins, pts, C, median).flag) return reject(SOFT, "silhouette");
-
-    // e) rozsądna ilość „tuszu”: max ok. 3 obwody głowy
-    const ink = totalLength(list);
-    if (ink > 2 * Math.PI * median * 16) return reject(SOFT, "too-much-ink");
-
-    return { ok: true };
-
-    function detailsOnly() {
-      const R2 = FACE_R * 1.55;
-      // Otwarty kontur (np. same uszy i czubek głowy) też jest OK, ale tusz
-      // musi trzymać się okolic głowy: daleko od buzi może być najwyżej kropka.
-      const far = all.filter(([x, y]) => Math.hypot(x - C, y - C) > 0.48).length;
-      if (far > all.length * 0.05) return reject(CLOSE, "not-closed");
-      if (list.length > 40) return reject(SOFT, "too-many-strokes");
-      const d = faceInk(list, C, R2);
-      if (d.length < faceCirc * 0.25) return reject(CLOSE, "too-short");
-      if (d.length > faceCirc * 3) return reject(SOFT, "details-ink");
-      if (d.cover > 0.4) return reject(SOFT, "details-cover");
-      const dcore = faceInk(list, C, FACE_R * 0.55);
-      if (dcore.length > 2 * Math.PI * FACE_R * 0.55 * 1.2 && dcore.turn / dcore.length > 9 / FACE_R) return reject(SOFT, "details-scribble");
-      if (d.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && l.compact > 0.03 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "details-shape");
-      if (d.corners >= 8) return reject(SOFT, "details-writing");
-      // sylwetka fallusa także przy niedomkniętym konturze
-      const bb = Array.from({ length: BINS }, () => []);
-      for (const [x, y] of pts) {
-        const a = (Math.atan2(y - C, x - C) + Math.PI * 2) % (Math.PI * 2);
-        bb[Math.floor((a / (Math.PI * 2)) * BINS) % BINS].push(Math.hypot(x - C, y - C));
-      }
-      const ob = bb.filter((b) => b.length).map((b) => Math.max(...b)).sort((p, q) => p - q);
-      if (ob.length >= 12 && phallicSilhouette(bb, pts, C, ob[Math.floor(ob.length / 2)]).flag) return reject(SOFT, "silhouette");
-      return { ok: true };
-    }
-  }
-
-  function phallicSilhouette(bins, pts, C, median) {
-    const B = bins.length;
-    const r = bins.map((b) => (b.length ? Math.max(...b) : null));
-    const at = (i) => r[((i % B) + B) % B];
-    const W = Math.round(B * 35 / 360), G = Math.max(1, Math.round(B * 10 / 360));
-    let best = { dip: 0, i: -1 };
-    // tylko dół rysunku (50°–130°, oś y w dół): uszy misia są zawsze u góry,
-    // a wcięcie z dwoma płatami na dole to typowy kształt fallusa
-    const i0 = Math.floor(B * 50 / 360), i1 = Math.ceil(B * 130 / 360);
-    for (let i = i0; i <= i1; i++) {
-      if (at(i) == null) continue;
-      let L = 0, R = 0;
-      for (let k = G; k <= W; k++) { L = Math.max(L, at(i - k) ?? 0); R = Math.max(R, at(i + k) ?? 0); }
-      const dip = (Math.min(L, R) - at(i)) / median;
-      if (dip > best.dip) best = { dip, i };
-    }
-    if (best.i < 0) return { flag: false, dip: 0, narrow: 1 };
-    // szerokość końca naprzeciw wcięcia, względem największej szerokości
-    const phi = ((best.i + 0.5) / B) * Math.PI * 2 + Math.PI;
-    const ux = Math.cos(phi), uy = Math.sin(phi);
-    let maxT = -Infinity, vMin = Infinity, vMax = -Infinity;
-    const proj = pts.map(([x, y]) => {
-      const dx = x - C, dy = y - C, t = dx * ux + dy * uy, v = -dx * uy + dy * ux;
-      if (t > maxT) maxT = t;
-      if (v < vMin) vMin = v;
-      if (v > vMax) vMax = v;
-      return [t, v];
-    });
-    let cMin = Infinity, cMax = -Infinity;
-    for (const [t, v] of proj) if (t > maxT * 0.55) { if (v < cMin) cMin = v; if (v > cMax) cMax = v; }
-    const narrow = (cMax - cMin) / (vMax - vMin || 1);
-    const ang = Math.round(((best.i + 0.5) / B) * 360);
-    return { flag: best.dip > 0.16 && narrow < 0.62, dip: best.dip, narrow, ang };
-  }
-  window.__nanulakSil = (list) => {
-    const C = 0.5, all = resample(list, 0.006), B = 72, bins = Array.from({ length: B }, () => []);
-    const pts = all.filter(([x, y]) => Math.hypot(x - C, y - C) >= (FACE_RATIO / 2) * 0.92);
-    for (const [x, y] of pts) { const a = (Math.atan2(y - C, x - C) + Math.PI * 2) % (Math.PI * 2); bins[Math.floor((a / (Math.PI * 2)) * B) % B].push(Math.hypot(x - C, y - C)); }
-    const o = bins.filter((b) => b.length).map((b) => Math.max(...b)).sort((a, b) => a - b);
-    return phallicSilhouette(bins, pts, C, o[Math.floor(o.length / 2)]);
-  };
-
-  // Czy kontur otacza buzię: zalewanie od krawędzi siatki 120×120.
-  // Buzia jest „w środku”, jeśli zalanie nie dotarło do nosa i do większości
-  // punktów na brzegu buzi (sam obrys pyska wokół nosa nie wystarczy).
-  function enclosesFace(points, C, R) {
-    const N = 120, PAD = 2;               // promień pogrubienia w kratkach
-    const wall = new Uint8Array(N * N);
-    for (const [x, y] of points) {
-      const cx = Math.round(x * (N - 1)), cy = Math.round(y * (N - 1));
-      for (let dy = -PAD; dy <= PAD; dy++) for (let dx = -PAD; dx <= PAD; dx++) {
-        if (dx * dx + dy * dy > PAD * PAD + 1) continue;
-        const gx = cx + dx, gy = cy + dy;
-        if (gx >= 0 && gy >= 0 && gx < N && gy < N) wall[gy * N + gx] = 1;
-      }
-    }
-    const wet = new Uint8Array(N * N);
-    const stack = [];
-    for (let i = 0; i < N; i++) stack.push(i, (N - 1) * N + i, i * N, i * N + N - 1);
-    while (stack.length) {
-      const k = stack.pop();
-      if (wet[k] || wall[k]) continue;
-      wet[k] = 1;
-      const x = k % N, y = (k - x) / N;
-      if (x > 0) stack.push(k - 1);
-      if (x < N - 1) stack.push(k + 1);
-      if (y > 0) stack.push(k - N);
-      if (y < N - 1) stack.push(k + N);
-    }
-    const isWet = (x, y) => wet[Math.round(y * (N - 1)) * N + Math.round(x * (N - 1))];
-    if (isWet(0.501, 0.519)) return false;
-    let dry = 0;
-    const S = 48;
-    for (let i = 0; i < S; i++) {
-      const a = (i / S) * Math.PI * 2;
-      if (!isWet(C + Math.cos(a) * R, C + Math.sin(a) * R)) dry++;
-    }
-    return dry / S >= 0.6;
-  }
-
-  // Tusz wewnątrz buzi: długość, łączny kąt zakrętów i pokrycie siatki 10×10
-  function faceInk(list, C, R) {
-    let length = 0, turn = 0;
+    const length = totalLength(list);
+    if (length < MIN_LENGTH) return reject(EMPTY_MESSAGE, "too-little");
+    if (length > MAX_LENGTH) return reject(SOFT_MESSAGE, "too-much-ink");
+    // pokrycie: ile pól siatki 24×24 przecina kreska
     const cells = new Set();
-    let inside = 0;
-    for (let gx = 0; gx < 10; gx++) for (let gy = 0; gy < 10; gy++) {
-      const x = C - R + (gx + 0.5) * (R / 5), y = C - R + (gy + 0.5) * (R / 5);
-      if (Math.hypot(x - C, y - C) < R) inside++;
+    for (const [x, y] of resample(list, 0.5 / GRID)) {
+      const gx = Math.floor(x * GRID), gy = Math.floor(y * GRID);
+      if (gx >= 0 && gy >= 0 && gx < GRID && gy < GRID) cells.add(gy * GRID + gx);
     }
-    const loops = [];
-    const strokesR = resampleStrokes(list, 0.004);
-    // Zamalowanie (gęsty zygzak na małym polu: rumieniec, środek ucha) to detal:
-    // nie liczymy w nim kształtów ani „narożników liter”.
-    // (liczone na surowych punktach: wygładzanie spłaszcza zygzak)
-    const isFill = list.map(({ points: st }) => {
-      let len = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (let i = 0; i < st.length; i++) {
-        const [x, y] = st[i];
-        if (i) len += Math.hypot(x - st[i - 1][0], y - st[i - 1][1]);
-        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      }
-      const diag = Math.hypot(x1 - x0, y1 - y0);
-      return diag > 0 && len / diag > 3.5 && diag < 0.16;
-    });
-    for (const [si, st] of strokesR.entries()) {
-      let prevA = null;
-      let run = null; // ciągły kawałek kreski wewnątrz buzi
-      const closeRun = () => {
-        if (run && run.length > 0 && !isFill[si]) {
-          // „zwartość”: pole obwiedzione przez kreskę / długość². Kółko ≈ 0,08,
-          // kształt U ≈ 0,07, a zygzak zamalowania prawie 0 (to nie kształt).
-          let area = 0;
-          const q = run.points;
-          for (let k = 0; k < q.length; k++) { const a = q[k], b = q[(k + 1) % q.length]; area += a[0] * b[1] - b[0] * a[1]; }
-          loops.push({ length: run.length, points: q, gap: Math.hypot(run.end[0] - run.start[0], run.end[1] - run.start[1]), compact: Math.abs(area / 2) / (run.length * run.length) });
-        }
-        run = null;
-      };
-      for (let i = 1; i < st.length; i++) {
-        const [x0, y0] = st[i - 1], [x1, y1] = st[i];
-        if (Math.hypot(x1 - C, y1 - C) >= R) { prevA = null; closeRun(); continue; }
-        if (!run) run = { start: [x1, y1], end: [x1, y1], length: 0, points: [] };
-        run.end = [x1, y1];
-        run.points.push([x1, y1]);
-        run.length += Math.hypot(x1 - x0, y1 - y0);
-        const d = Math.hypot(x1 - x0, y1 - y0);
-        length += d;
-        const a = Math.atan2(y1 - y0, x1 - x0);
-        if (prevA !== null) {
-          let da = Math.abs(a - prevA);
-          if (da > Math.PI) da = 2 * Math.PI - da;
-          turn += da;
-        }
-        prevA = a;
-        const gx = Math.floor((x1 - (C - R)) / (R / 5)), gy = Math.floor((y1 - (C - R)) / (R / 5));
-        cells.add(gx * 10 + gy);
-      }
-      closeRun();
-    }
-    // ostre narożniki wewnątrz buzi: kierunek przed i po punkcie (okno ~0,016)
-    // Narożniki przy zamalowaniu się nie liczą: zęby w zamalowanej paszczy
-    // czy postrzępiony brzeg rumieńca to rysunek, nie litery.
-    const fillBoxes = list.filter((_, i) => isFill[i]).map(({ points: st }) => {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const [x, y] of st) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      return [x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03];
-    });
-    const nearFill = (x, y) => fillBoxes.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
-    let corners = 0;
-    for (const [si, st] of strokesR.entries()) {
-      if (isFill[si]) continue;
-      for (let i = 4; i < st.length - 4; i++) {
-        const [x, y] = st[i];
-        if (Math.hypot(x - C, y - C) >= R) continue;
-        const a1 = Math.atan2(y - st[i - 4][1], x - st[i - 4][0]);
-        const a2 = Math.atan2(st[i + 4][1] - y, st[i + 4][0] - x);
-        let da = Math.abs(a2 - a1);
-        if (da > Math.PI) da = 2 * Math.PI - da;
-        if (da > 1.7) { if (!nearFill(x, y)) corners++; i += 6; }
-      }
-    }
-    return { length, turn, cover: cells.size / inside, loops, corners, fills: isFill };
+    if (cells.size / (GRID * GRID) > MAX_COVER) return reject(SOFT_MESSAGE, "scribbled-canvas");
+    return { ok: true };
   }
 
-  // Obwódka pyska: obejmuje nos i jest raczej szeroka niż wysoka
-  function isMuzzle(poly, nose) {
-    if (!inPolygon(nose, poly)) return false;
-    const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
-    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    return w >= h * 0.5;
-  }
-
-  function inPolygon([x, y], poly) {
-    let inside = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i], [xj, yj] = poly[j];
-      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
-  }
-
-  // Każda kreska osobno, z gęstym próbkowaniem i lekkim wygładzeniem
-  function resampleStrokes(list, step) {
-    return list.map((st) => {
-      const p = st.points.map(([x, y]) => [x, y]);
-      const out = [p[0]];
-      for (let i = 1; i < p.length; i++) {
-        const [x0, y0] = p[i - 1], [x1, y1] = p[i];
-        const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / step));
-        for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
-      }
-      // średnia krocząca: drżenie ręki nie liczy się jako zakręty
-      return out.map((q, i) => {
-        const a = out[Math.max(0, i - 3)], b = out[Math.min(out.length - 1, i + 3)];
-        return [(a[0] + q[0] + b[0]) / 3, (a[1] + q[1] + b[1]) / 3];
-      });
-    });
-  }
-
-  // Równe próbkowanie co `step` wzdłuż kreski. Odległość się sumuje, więc
-  // gęsto zapisane punkty (powolne, staranne rysowanie) nie znikają.
+  // punkty co `step` wzdłuż wszystkich kresek
   function resample(list, step) {
     const out = [];
-    for (const st of list) {
-      const p = st.points;
+    for (const { points: p } of list) {
+      if (!p.length) continue;
       out.push([p[0][0], p[0][1]]);
       let carry = 0;
       for (let i = 1; i < p.length; i++) {
@@ -919,7 +592,6 @@
 
   // Do testów: window.__nanulakCheck(strokes)
   window.__nanulakCheck = checkBear;
-  window.__nanulakFace = (list) => { const r = faceInk(list, 0.5, (FACE_RATIO / 2) * 0.92); return { corners: r.corners, length: r.length, cover: r.cover, fills: r.fills }; };
 
   /* --- 5. Slider ---------------------------------------------------------
      Taśma misiów jedzie sama w pętli. Kolejność losujemy przy każdym wejściu

@@ -55,7 +55,8 @@ const MUST_PASS = {
   'linia przez buzię': [ring, dens([[.4, .3], [.55, .72]])],
   'obrys poprawiony drugi raz': [loop(C, C, .30, .30, 120), loop(C, C, .34, .33, 120)],
 };
-const MUST_REJECT = {
+// Dawne „musi odpaść”: od 21.12 przechodzą (zasady poluzowane, chroni brak bazy danych)
+const NOW_PASS = {
   'bez obrysu: napis pod pyskiem': [...Array.from({ length: 4 }, (_, k) => dens([[.38 + k * .06, .66], [.40 + k * .06, .74], [.42 + k * .06, .66], [.44 + k * .06, .74], [.46 + k * .06, .66]]))],
   'bez obrysu: fallus obok buzi': [dens([[.62, .70], [.62, .52], [.65, .47], [.69, .47], [.72, .52], [.72, .70]]), loop(.60, .72, .03), loop(.74, .72, .03)],
   'bez obrysu: kreska daleko od buzi': [dens([[.05, .9], [.3, .95]])],
@@ -72,6 +73,16 @@ const MUST_REJECT = {
   'napis bez konturu': Array.from({ length: 6 }, (_, k) => P(Array.from({ length: 20 }, (_, i) => [0.1 + k * 0.13 + (i % 5) * 0.01, 0.1 + (i % 2) * 0.08]))),
 };
 
+// Odrzucamy już tylko prawie pusty rysunek i zamazane płótno
+const scribble = (rows, n) => Array.from({ length: rows }, (_, r) => dens(Array.from({ length: n }, (_, i) => [0.03 + (i % 2) * 0.94, 0.03 + (r * n + i) * (0.94 / (rows * n))])));
+const MUST_REJECT = {
+  'kropka': [P([[.5, .5], [.501, .501]])],
+  'kreseczka': [dens([[.4, .5], [.5, .5]])],
+  'zamazane całe płótno (zygzak)': scribble(1, 120),
+  'zamazane płótno w kilku warstwach': scribble(4, 40),
+  'płótno pokryte kreskami w kratkę': [...Array.from({ length: 30 }, (_, k) => dens([[.02, .02 + k * .032], [.98, .02 + k * .032]])), ...Array.from({ length: 30 }, (_, k) => dens([[.02 + k * .032, .02], [.02 + k * .032, .98]]))],
+};
+
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1440, height: 810 } });
@@ -81,14 +92,13 @@ const MUST_REJECT = {
   const run = async (set, expectOk) => {
     for (const [name, strokes] of Object.entries(set)) {
       const r = await p.evaluate((s) => window.__nanulakCheck(s), strokes);
-      if (process.env.SIL) console.log('   sil', JSON.stringify(await p.evaluate((s) => window.__nanulakSil(s), strokes)));
       const good = r.ok === expectOk;
       if (!good) fail++;
       console.log(`${good ? 'ok  ' : 'BŁĄD'} ${expectOk ? 'przechodzi' : 'odrzuca  '}  ${name}${r.ok ? '' : '  (' + r.reason + ')'}`);
     }
   };
-  if (process.env.SIL) await p.evaluate(() => { window.__silLog = []; });
   await run(MUST_PASS, true);
+  await run(NOW_PASS, true);
   await run(MUST_REJECT, false);
 
   // 16 misiów z Figmy: kontur odczytany z pikseli (najdalszy punkt na każdy stopień)
@@ -114,12 +124,10 @@ const MUST_REJECT = {
       const path = Object.keys(bins).map(Number).sort((a, b) => a - b).map((a) => [bins[a][0], bins[a][1], 1]);
       path.push(path[0]);
       const res = window.__nanulakCheck([{ points: path }]);
-      if (window.__silLog) window.__silLog.push(id + ' ' + JSON.stringify(window.__nanulakSil([{ points: path }])));
       out[id] = res.ok ? true : res.reason;
     }
     return out;
   });
-  if (process.env.SIL) console.log((await p.evaluate(() => window.__silLog)).join('\n'));
   for (const [id, r] of Object.entries(figma)) { if (r !== true) fail++; console.log(`${r === true ? 'ok  ' : 'BŁĄD'} przechodzi  miś ${id} z Figmy${r === true ? '' : '  (' + r + ')'}`); }
 
   await b.close();

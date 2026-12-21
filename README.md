@@ -23,9 +23,6 @@ assets/img/bears/        16 misiów + buzia (SVG, odchudzone svgo)
 assets/img/marks/        odręczne podkreślenia na hover
 assets/img/icons/        status, kursor-ołówek
 assets/fonts/            licencjonowane webfonty (ignorowane przez git, patrz niżej)
-assets/js/guard-model.js model szkiców (warstwa 3 strażnika)
-assets/vendor/tfjs/      TensorFlow.js core + cpu + layers 4.22 (Apache-2.0)
-assets/models/doodlenet/ model DoodleNet (MIT)
 favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.webmanifest
 ```
 
@@ -40,21 +37,25 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
 
 ## Rysowanie i bezpieczeństwo
 
-1. **Brak bazy danych.** Narysowane misie zapisują się tylko w `localStorage`
-   przeglądarki autora (max 12). Nikt inny ich nie zobaczy.
-2. **Ograniczenie formy.** Buzia jest stała i przezroczysta (kreska prześwituje
-   spod niej, jak w Figmie), ale rysunek z więcej niż drobnym zahaczeniem o buzię
-   jest odrzucany.
-3. **Strażnik kształtu** (`checkBear` w `main.js`). Biała lista zamiast czarnej:
-   przechodzi tylko kontur, który obiega buzię, jest jedną warstwą, jest zwarty
-   (uszy tak, długie wypustki nie) i ma rozsądną ilość tuszu (≤ 8 kresek).
-4. **Model szkiców w przeglądarce** (`assets/js/guard-model.js`, DoodleNet z ml5,
-   licencja MIT, 2,2 MB + TensorFlow.js ~0,85 MB). Ładuje się leniwie przy
-   pierwszej kresce, więc telefony go nie pobierają. Odrzuca, gdy sylwetka z dużą
-   pewnością wygląda jak podłużny przedmiot (lista w `SUSPICIOUS`). Gdy się nie
-   wczyta w 4 s, decyduje sama geometria.
-5. **Miękka odpowiedź.** Odrzucony rysunek dostaje „Ten miś chyba się nie zmieści,
-   spróbuj jeszcze raz.” — bez podpowiedzi, który warunek nie przeszedł.
+To zaślepka, więc zasady rysowania są celowo luźne (decyzja z 21.12):
+wcześniejsze reguły kształtu odrzucały za dużo dobrych, rozbudowanych misiów.
+
+1. **Brak bazy danych — główna ochrona.** Narysowane misie zapisują się tylko
+   w `localStorage` przeglądarki autora (max 12). Nikt inny ich nie zobaczy,
+   więc nawet nieprzyzwoity rysunek nie trafia do innych odwiedzających.
+2. **Strażnik** (`checkBear` w `main.js`) odrzuca tylko oczywiste przypadki:
+   - prawie pusty rysunek (łączna długość kresek < 0,25 boku płótna):
+     „Narysuj trochę więcej, zanim dodasz misia.”
+   - zamazane płótno (> 60 długości płótna tuszu albo > 60% płótna pokryte):
+     „Ten miś chyba się nie zmieści, spróbuj jeszcze raz.”
+3. **Dotyk.** Rysuje jeden palec naraz, duże pole styku (dłoń) jest ignorowane,
+   a krótkie kreski i kropki daleko od rysunku są usuwane przed dodaniem.
+
+Wyłączone: wymóg konturu wokół buzi, reguły „po buzi” (pismo, kształty,
+zamazywanie), reguła sylwetki, limit kresek i model ML (DoodleNet, ~3 MB),
+który przy luźnych zasadach nic nie wnosił. Są w historii gita, gdyby
+docelowa strona miała pokazywać misie innym osobom: wtedy potrzebna jest
+moderacja po stronie serwera, a nie heurystyka w przeglądarce.
 
 ## Do zrobienia
 
@@ -74,5 +75,6 @@ python3 -m http.server 8080     # w katalogu repo
 node tests/guard.test.js        # w drugim terminalu (wymaga Playwright)
 ```
 
-Zestaw obejmuje prawdziwe rysunki ze zgłoszeń (miś z koroną, miś z kokardką
-i rumieńcem), 16 misiów z Figmy oraz przypadki, które muszą być odrzucone.
+Zestaw obejmuje prawdziwe rysunki ze zgłoszeń, 16 misiów z Figmy i dawne
+„brzydkie” przypadki (dziś przechodzą: chroni brak bazy danych). Odrzucone
+muszą być tylko: prawie pusty rysunek i zamazane płótno.
