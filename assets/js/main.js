@@ -370,13 +370,14 @@
     }
 
     // Krawędź płótna: niewidoczna, ale gdy kursor/palec zbliża się do niej
-    // (do 40 px, od środka lub z zewnątrz), pojawia się szara linia tylko przy
-    // tej krawędzi; krycie rośnie z bliskością (--edge-t/r/b/l = 0…1).
-    const EDGE_NEAR = 40;
+    // (do 120 px, od środka lub z zewnątrz), pojawia się szara linia tylko przy
+    // tej krawędzi; krycie rośnie szybko z bliskością i dochodzi do pełnego
+    // ok. 50 px przed krawędzią (--edge-t/r/b/l = 0…1).
+    const EDGE_NEAR = 120;
     const sides = ["t", "r", "b", "l"];
     const setEdges = (v) => sides.forEach((k, i) =>
       canvasBox.style.setProperty("--edge-" + k, v[i].toFixed(2)));
-    const near = (d) => Math.max(0, 1 - Math.abs(d) / EDGE_NEAR);
+    const near = (d) => Math.min(1, Math.max(0, 1 - Math.abs(d) / EDGE_NEAR) * 1.7);
     document.addEventListener("pointermove", (e) => {
       const r = canvasBox.getBoundingClientRect();
       if (!r.width) return;
