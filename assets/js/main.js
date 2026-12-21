@@ -369,7 +369,7 @@
       });
     }
 
-    // Krawędź płótna: niewidoczna, ale gdy kursor/palec zbliża się do niej
+    // Krawędź płótna: niewidoczna, ale gdy podczas malowania kursor/palec zbliża się do niej
     // (do 120 px, od środka lub z zewnątrz), pojawia się szara linia tylko przy
     // tej krawędzi; krycie rośnie szybko z bliskością i dochodzi do pełnego
     // ok. 50 px przed krawędzią (--edge-t/r/b/l = 0…1).
@@ -379,6 +379,8 @@
       canvasBox.style.setProperty("--edge-" + k, v[i].toFixed(2)));
     const near = (d) => Math.min(1, Math.max(0, 1 - Math.abs(d) / EDGE_NEAR) * 1.7);
     document.addEventListener("pointermove", (e) => {
+      // tylko podczas malowania (wciśnięta mysz / palec na płótnie)
+      if (!current || e.pointerId !== activePointer) { setEdges([0, 0, 0, 0]); return; }
       const r = canvasBox.getBoundingClientRect();
       if (!r.width) return;
       const x = e.clientX, y = e.clientY;
@@ -394,7 +396,7 @@
         near(x - r.left) * alongY,
       ]);
     }, { passive: true });
-    const clearEdges = (e) => { if (!e || e.pointerType !== "mouse") setEdges([0, 0, 0, 0]); };
+    const clearEdges = () => setEdges([0, 0, 0, 0]);
     document.addEventListener("pointerup", clearEdges);
     document.addEventListener("pointercancel", clearEdges);
     document.documentElement.addEventListener("pointerleave", () => setEdges([0, 0, 0, 0]));
