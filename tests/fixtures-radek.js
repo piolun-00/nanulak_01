@@ -28,7 +28,24 @@ const zig = (x0, y0, x1, y1, w, n) => fill(x0, y0, x1, y1, w, n);
 // Zrzut z tabletu poziomo (11:08): rozstaw oczu 180 px → płótno 669 px, początek (170, 203)
 const tabPx = (pts) => pts.map(([x, y]) => [(x - 170) / 669, (y - 203) / 669]);
 
+// Zrzut z iPada (11:26): płótno (24, 70), bok 1213 px
+const ip2 = (pts) => pts.map(([x, y]) => [(x - 24) / 1213, (y - 70) / 1213]);
+
 module.exports = {
+  // 21.12, 11:26 (iPad) — miś z koroną „M”, rumieńcami i „W”, plus śmieci
+  // z dotyku (dłoń / drugi palec): dwie kropki i krótka kreska daleko z prawej
+  crownWithTouchTrash: [
+    ip2([[455, 455], [445, 400], [420, 355], [380, 350], [340, 385], [330, 450], [345, 520], [390, 580], [425, 620], [430, 700],
+         [425, 780], [455, 860], [520, 910], [620, 930], [720, 915], [780, 880], [810, 800], [840, 720], [880, 600], [915, 500],
+         [905, 430], [860, 370], [800, 355], [750, 400], [705, 490], [650, 440], [560, 410], [490, 425], [455, 455]]),
+    ip2([[510, 415], [545, 315], [575, 395], [605, 315], [635, 395], [660, 340], [665, 430]]),
+    ip2(fill(445, 735, 480, 735, 40, 10)),
+    ip2(fill(795, 750, 830, 750, 40, 10)),
+    ip2([[580, 855], [590, 900], [605, 860], [625, 885], [640, 855], [665, 890]]),
+    ip2([[1117, 278], [1118, 279]]),
+    ip2([[1221, 365], [1222, 366]]),
+    ip2([[1072, 385], [1080, 420], [1085, 440], [1100, 440]]),
+  ],
   // 21.12, 11:10 (tablet poziomo) — klasyczny miś z obwódką pyska „U” wokół
   // nosa, sięgającą do dołu konturu; mała przerwa w konturze z lewej
   muzzleU: [

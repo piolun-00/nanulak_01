@@ -243,8 +243,14 @@
       addBtn.disabled = strokes.length === 0;
     }
 
+    let activePointer = null;
     canvasBox.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
+      // Odrzucanie dłoni: rysuje tylko jeden palec naraz, a duże pole styku
+      // (wnętrze dłoni, kostki) nie rysuje wcale.
+      if (activePointer !== null && activePointer !== e.pointerId) return;
+      if (e.pointerType === "touch" && (e.width > 44 || e.height > 44)) return;
+      activePointer = e.pointerId;
       loadModel();
       e.preventDefault();
       canvasBox.setPointerCapture(e.pointerId);
@@ -257,7 +263,7 @@
     });
 
     canvasBox.addEventListener("pointermove", (e) => {
-      if (!current) return;
+      if (!current || e.pointerId !== activePointer) return;
       const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of events) {
         const [x, y] = point(ev);
@@ -274,7 +280,9 @@
       render(ctx, size);
     });
 
-    const end = () => {
+    const end = (e) => {
+      if (e && e.pointerId !== activePointer) return;
+      activePointer = null;
       if (!current) return;
       current.done = true; // dopiero teraz wiadomo, gdzie kreska wysycha
       current = null;
@@ -297,6 +305,8 @@
 
     addBtn.addEventListener("click", async () => {
       if (!strokes.length) return;
+      const cleaned = removeTrash(strokes);
+      if (cleaned.length !== strokes.length) { strokes = cleaned; render(ctx, size); }
       const verdict = checkBear(strokes);
       // Diagnoza fałszywych alarmów: dopisz #debug do adresu, a komunikat
       // pokaże regułę; rysunek jest w window.__nanulakLast (do testów).
@@ -486,7 +496,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211125";
+        s.src = "assets/js/guard-model.js?v=202612211128";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -516,7 +526,21 @@
   // Filozofia (decyzja Radka, 21.12): domyślnie PRZEPUSZCZAJ, odrzucaj tylko
   // przy wysokiej pewności. Zamalowania, kwiatki, rumieńce, uszy w środku to
   // normalne detale. Progi są ustawione z zapasem; testy: tests/guard.test.js.
+  // Sprzątanie śmieci z dotyku (dłoń, drugi palec): krótkie kreski i kropki
+  // daleko od głównego rysunku są usuwane, zamiast powodować odrzucenie.
+  function removeTrash(list) {
+    const len = (st) => { let l = 0; for (let i = 1; i < st.points.length; i++) l += Math.hypot(st.points[i][0] - st.points[i - 1][0], st.points[i][1] - st.points[i - 1][1]); return l; };
+    const SHORT = 0.08, PAD = 0.06;
+    const big = list.filter((st) => len(st) >= SHORT);
+    if (!big.length) return list;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const st of big) for (const [x, y] of st.points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    x0 -= PAD; x1 += PAD; y0 -= PAD; y1 += PAD;
+    return list.filter((st) => len(st) >= SHORT || st.points.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+  }
+
   function checkBear(list) {
+    list = removeTrash(list);
     const C = 0.5;
     const FACE_R = FACE_RATIO / 2;      // ≈ 0,193
     const BINS = 72;                     // co 5°
@@ -723,7 +747,8 @@
     const strokesR = resampleStrokes(list, 0.004);
     // Zamalowanie (gęsty zygzak na małym polu: rumieniec, środek ucha) to detal:
     // nie liczymy w nim kształtów ani „narożników liter”.
-    const isFill = strokesR.map((st) => {
+    // (liczone na surowych punktach: wygładzanie spłaszcza zygzak)
+    const isFill = list.map(({ points: st }) => {
       let len = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let i = 0; i < st.length; i++) {
         const [x, y] = st[i];
@@ -782,7 +807,7 @@
         if (da > 1.7) { corners++; i += 6; }
       }
     }
-    return { length, turn, cover: cells.size / inside, loops, corners };
+    return { length, turn, cover: cells.size / inside, loops, corners, fills: isFill };
   }
 
   // Obwódka pyska: obejmuje nos i jest raczej szeroka niż wysoka
@@ -852,6 +877,7 @@
 
   // Do testów: window.__nanulakCheck(strokes)
   window.__nanulakCheck = checkBear;
+  window.__nanulakFace = (list) => { const r = faceInk(list, 0.5, (FACE_RATIO / 2) * 0.92); return { corners: r.corners, length: r.length, cover: r.cover, fills: r.fills }; };
 
   /* --- 5. Slider ---------------------------------------------------------
      Taśma misiów jedzie sama w pętli. Kolejność losujemy przy każdym wejściu
