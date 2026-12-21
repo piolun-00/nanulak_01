@@ -521,24 +521,24 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw-cta, .popup { display: none !important; }
 
   /* --- draw ----------------------------------------------------------------- */
-  /* Płótno to kwadrat przy górnej krawędzi pola rysowania; pod nim stoi
-     rząd akcji (--actions-space rezerwuje mu miejsce), wyrównany do krawędzi
-     płótna. --size liczymy w jednostkach kontenera .draw. */
+  /* Tytuł przy górnej krawędzi pola rysowania, rząd akcji przy dolnej, oba
+     na całą szerokość pola. Płótno (kwadrat) wyśrodkowane pomiędzy nimi;
+     --edge rezerwuje pas na tytuł i na akcje. */
   .draw {
     position: relative;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
+    align-items: center;
     min-width: 0;
     min-height: 0;
     align-self: stretch;
     container-type: size;
   }
-  .draw > * { --actions-space: 48px; --size: min(100cqw, 100cqh - var(--actions-space)); }
+  .draw > * { --edge: 36px; --size: min(100cqw, 100cqh - 2 * var(--edge)); }
   .draw__label {
     position: absolute;
-    left: calc((100cqw - var(--size)) / 2);
-    top: 16px;
+    left: 0;
+    top: 0;
     white-space: nowrap;
     z-index: 1;
   }
@@ -552,8 +552,8 @@ html:has(.popup[open]) { overflow: hidden; }
 
   .draw__confirmation {
     position: absolute;
-    left: calc((100cqw - var(--size)) / 2 + 20px);
-    top: calc(var(--size) - 32px); /* w lewym dolnym rogu płótna, nad akcjami */
+    left: 0;
+    bottom: 36px; /* nad akcjami */
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
@@ -562,12 +562,12 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw[data-state="added"] .draw__confirmation,
   .draw[data-state="rejected"] .draw__confirmation { opacity: 1; transition: none; }
 
-  /* Akcje: tuż pod płótnem, od jego lewej do prawej krawędzi */
+  /* Akcje: przy dolnej krawędzi pola, „Dodaj” do lewej, „Zacznij” do prawej */
   .draw__actions {
     position: absolute;
-    left: calc((100cqw - var(--size)) / 2);
-    width: var(--size);
-    top: calc(var(--size) + 16px);
+    left: 0;
+    right: 0;
+    bottom: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
