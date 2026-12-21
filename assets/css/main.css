@@ -25,6 +25,7 @@
 
 /* --- Tokeny --------------------------------------------------------------- */
 :root {
+  color-scheme: only light; /* bez automatycznego trybu ciemnego przeglądarki */
   --color-ink: oklch(0.20 0 0);
   --color-paper: oklch(1 0 0);
   --color-ink-muted: oklch(0.85 0 0);
