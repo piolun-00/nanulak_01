@@ -385,6 +385,10 @@ html:has(.popup[open]) { overflow: hidden; }
   .popup__close:hover .popup__close-mark { opacity: 1; clip-path: inset(0 0 0 0); transition: opacity 0s, clip-path 420ms cubic-bezier(.5, .1, .3, 1); }
 }
 .popup__close .draw__action-icon, .popup__close .draw__action-text { position: relative; z-index: 1; }
+/* bez czarnej ramki fokusu: przy fokusie z klawiatury wskaźnikiem jest plama */
+.popup .popup__close:focus-visible { outline: none; }
+/* po otwarciu fokus trafia na samo okno (bez ramki), a nie na „Zamknij” */
+.popup__modal:focus { outline: none; }
 .popup .draw__label { padding-right: 104px; }
 
 .popup__modal {
