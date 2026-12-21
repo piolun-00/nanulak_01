@@ -62,5 +62,5 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
   licencji web. Wgraj `ABCArealVariable.woff2` i `ABCArealMonoVariable.woff2`
   do `assets/fonts/` i odkomentuj `url(...)` w `@font-face` (main.css). Repo jest publiczne, więc tylko jeśli licencja na to pozwala;
   inaczej trzymaj je wyłącznie na serwerze.
-- **Obrazek OG:** dodaj `og-image.png` (1200×630) i odkomentuj meta `og:image` w `index.html`.
+- **Obrazek OG:** `og-image.png` (1200×630) jest podpięty pod adresy GitHub Pages. Po przeniesieniu na docelową domenę podmień `https://piolun-00.github.io/nanulak_01/` w meta tagach `index.html`.
 - **BIP i deklaracja dostępności:** w ostatecznej wersji strony.

@@ -361,7 +361,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211032";
+        s.src = "assets/js/guard-model.js?v=202612211037";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -402,10 +402,25 @@
     // a) buzia jest przezroczysta i kreska prześwituje spod niej, ale rysować
     //    po buzi nie wolno: dopuszczamy tylko drobne zahaczenia
     const pts = all.filter(([x, y]) => Math.hypot(x - C, y - C) >= FACE_R * 0.92);
-    const onFace = all.length - pts.length;
-    if (onFace > 12 && onFace / all.length > 0.05) return reject(SOFT, "on-face");
+    //    Detale (brwi, obwódka pyska, policzki) są OK. Blokujemy tylko to,
+    //    co wygląda na zamazywanie lub pisanie po buzi:
+    //    – za dużo tuszu (ponad ~2 obwody buzi),
+    //    – zamalowana powierzchnia (ponad 40% kratek siatki na buzi),
+    //    – „zygzak”: dużo zakrętów na krótkim odcinku (pismo, bazgroły).
+    const face = faceInk(list, C, FACE_R * 0.92);
+    const faceCirc = 2 * Math.PI * FACE_R;
+    if (face.length > faceCirc * 2.2) return reject(SOFT, "face-ink");
+    if (face.cover > 0.4) return reject(SOFT, "face-cover");
+    if (face.length > faceCirc * 0.3 && face.turn / face.length > 9 / FACE_R) return reject(SOFT, "face-scribble");
+    //    – zamknięty (lub prawie zamknięty, „U”) kształt na buzi większy niż
+    //      rumieniec: brwi i obwódka pyska to otwarte łuki, kontury rzeczy nie
+    //      (wyjątek: obwódka pyska dookoła nosa, jak w misiu 14 z Figmy)
+    const NOSE = [0.501, 0.519];
+    if (face.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "face-shape");
+    //    – ostre narożniki (litery, cyfry, gwiazdki); detale misia są łagodne
+    if (face.corners >= 5) return reject(SOFT, "face-writing");
     if (pts.length < 40) return reject(CLOSE, "too-short");
-    if (list.length > 8) return reject(SOFT, "too-many-strokes");
+    if (list.length > 14) return reject(SOFT, "too-many-strokes");
 
     // b) linia musi obiegać buzię dookoła
     const bins = Array.from({ length: BINS }, () => []);
@@ -442,6 +457,95 @@
     if (ink > 2 * Math.PI * median * 3.2) return reject(SOFT, "too-much-ink");
 
     return { ok: true };
+  }
+
+  // Tusz wewnątrz buzi: długość, łączny kąt zakrętów i pokrycie siatki 10×10
+  function faceInk(list, C, R) {
+    let length = 0, turn = 0;
+    const cells = new Set();
+    let inside = 0;
+    for (let gx = 0; gx < 10; gx++) for (let gy = 0; gy < 10; gy++) {
+      const x = C - R + (gx + 0.5) * (R / 5), y = C - R + (gy + 0.5) * (R / 5);
+      if (Math.hypot(x - C, y - C) < R) inside++;
+    }
+    const loops = [];
+    for (const st of resampleStrokes(list, 0.004)) {
+      let prevA = null;
+      let run = null; // ciągły kawałek kreski wewnątrz buzi
+      const closeRun = () => {
+        if (run && run.length > 0) loops.push({ length: run.length, points: run.points, gap: Math.hypot(run.end[0] - run.start[0], run.end[1] - run.start[1]) });
+        run = null;
+      };
+      for (let i = 1; i < st.length; i++) {
+        const [x0, y0] = st[i - 1], [x1, y1] = st[i];
+        if (Math.hypot(x1 - C, y1 - C) >= R) { prevA = null; closeRun(); continue; }
+        if (!run) run = { start: [x1, y1], end: [x1, y1], length: 0, points: [] };
+        run.end = [x1, y1];
+        run.points.push([x1, y1]);
+        run.length += Math.hypot(x1 - x0, y1 - y0);
+        const d = Math.hypot(x1 - x0, y1 - y0);
+        length += d;
+        const a = Math.atan2(y1 - y0, x1 - x0);
+        if (prevA !== null) {
+          let da = Math.abs(a - prevA);
+          if (da > Math.PI) da = 2 * Math.PI - da;
+          turn += da;
+        }
+        prevA = a;
+        const gx = Math.floor((x1 - (C - R)) / (R / 5)), gy = Math.floor((y1 - (C - R)) / (R / 5));
+        cells.add(gx * 10 + gy);
+      }
+      closeRun();
+    }
+    // ostre narożniki wewnątrz buzi: kierunek przed i po punkcie (okno ~0,016)
+    let corners = 0;
+    for (const st of resampleStrokes(list, 0.004)) {
+      for (let i = 4; i < st.length - 4; i++) {
+        const [x, y] = st[i];
+        if (Math.hypot(x - C, y - C) >= R) continue;
+        const a1 = Math.atan2(y - st[i - 4][1], x - st[i - 4][0]);
+        const a2 = Math.atan2(st[i + 4][1] - y, st[i + 4][0] - x);
+        let da = Math.abs(a2 - a1);
+        if (da > Math.PI) da = 2 * Math.PI - da;
+        if (da > 1.7) { corners++; i += 6; }
+      }
+    }
+    return { length, turn, cover: cells.size / inside, loops, corners };
+  }
+
+  // Obwódka pyska: obejmuje nos i jest raczej szeroka niż wysoka
+  function isMuzzle(poly, nose) {
+    if (!inPolygon(nose, poly)) return false;
+    const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    return w >= h * 0.9;
+  }
+
+  function inPolygon([x, y], poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Każda kreska osobno, z gęstym próbkowaniem i lekkim wygładzeniem
+  function resampleStrokes(list, step) {
+    return list.map((st) => {
+      const p = st.points.map(([x, y]) => [x, y]);
+      const out = [p[0]];
+      for (let i = 1; i < p.length; i++) {
+        const [x0, y0] = p[i - 1], [x1, y1] = p[i];
+        const n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / step));
+        for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+      }
+      // średnia krocząca: drżenie ręki nie liczy się jako zakręty
+      return out.map((q, i) => {
+        const a = out[Math.max(0, i - 3)], b = out[Math.min(out.length - 1, i + 3)];
+        return [(a[0] + q[0] + b[0]) / 3, (a[1] + q[1] + b[1]) / 3];
+      });
+    });
   }
 
   function resample(list, step) {
