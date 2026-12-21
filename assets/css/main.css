@@ -25,12 +25,15 @@
 
 /* --- Tokeny --------------------------------------------------------------- */
 :root {
-  color-scheme: only light; /* bez automatycznego trybu ciemnego przeglądarki */
+  /* Własny motyw jasny i ciemny: przeglądarka (np. Safari 27.3 „Adaptive Dark
+     Mode”) nie musi wtedy niczego odwracać na ślepo. */
+  color-scheme: light dark;
   --color-ink: oklch(0.20 0 0);
   --color-paper: oklch(1 0 0);
   --color-ink-muted: oklch(0.85 0 0);
   --color-ink-disabled: oklch(0.72 0 0);
   --color-line: oklch(0.92 0 0);         /* #e6e6e6, ramka płótna w popupie */
+  --color-face: transparent;             /* pole pod buzią misia (tylko w ciemnym) */
 
   --font-sans: "ABC Areal", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   --font-mono: "ABC Areal Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -48,6 +51,28 @@
   /* miś */
   --bear: 166px;
   --canvas: 442px;
+}
+
+/* --- Motyw ciemny --------------------------------------------------------- */
+/* Kolory kresek bez zmian. Buzie zostają czarne, więc stoją na kremowym polu,
+   które leży POD kreskami (kreska dalej prześwituje spod buzi). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: oklch(0.95 0 0);
+    --color-paper: oklch(0.19 0 0);
+    --color-ink-muted: oklch(0.42 0 0);
+    --color-ink-disabled: oklch(0.52 0 0);
+    --color-line: oklch(0.30 0 0);
+    --color-face: oklch(0.95 0.018 85);
+  }
+  .slider__item img {
+    background: radial-gradient(closest-side, var(--color-face) 97%, transparent)
+      center 52% / 44% 44% no-repeat;
+  }
+  .draw__canvas {
+    background: radial-gradient(closest-side, var(--color-face) 97%, transparent)
+      center / 44% 44% no-repeat;
+  }
 }
 
 /* --- Reset ------------------------------------------------------------------ */
@@ -714,4 +739,10 @@ html:has(.popup[open]) { overflow: hidden; }
 /* --- Ruch ------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* --- Motyw ciemny: nadpisania, które muszą stać po regułach bazowych -------- */
+@media (prefers-color-scheme: dark) {
+  /* przyciemnienie pod oknem popupu na tablecie: ciemniejsze od strony */
+  .popup::backdrop { background: oklch(0.08 0 0); }
 }
