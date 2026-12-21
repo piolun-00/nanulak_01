@@ -369,6 +369,35 @@
       });
     }
 
+    // Krawędź płótna: niewidoczna, ale gdy kursor/palec zbliża się do niej
+    // (do 40 px, od środka lub z zewnątrz), pojawia się szara linia tylko przy
+    // tej krawędzi; krycie rośnie z bliskością (--edge-t/r/b/l = 0…1).
+    const EDGE_NEAR = 40;
+    const sides = ["t", "r", "b", "l"];
+    const setEdges = (v) => sides.forEach((k, i) =>
+      canvasBox.style.setProperty("--edge-" + k, v[i].toFixed(2)));
+    const near = (d) => Math.max(0, 1 - Math.abs(d) / EDGE_NEAR);
+    document.addEventListener("pointermove", (e) => {
+      const r = canvasBox.getBoundingClientRect();
+      if (!r.width) return;
+      const x = e.clientX, y = e.clientY;
+      const inX = x > r.left - EDGE_NEAR && x < r.right + EDGE_NEAR;
+      const inY = y > r.top - EDGE_NEAR && y < r.bottom + EDGE_NEAR;
+      if (!inX || !inY) { setEdges([0, 0, 0, 0]); return; }
+      const alongX = x >= r.left && x <= r.right ? 1 : 0;
+      const alongY = y >= r.top && y <= r.bottom ? 1 : 0;
+      setEdges([
+        near(y - r.top) * alongX,
+        near(r.right - x) * alongY,
+        near(r.bottom - y) * alongX,
+        near(x - r.left) * alongY,
+      ]);
+    }, { passive: true });
+    const clearEdges = (e) => { if (!e || e.pointerType !== "mouse") setEdges([0, 0, 0, 0]); };
+    document.addEventListener("pointerup", clearEdges);
+    document.addEventListener("pointercancel", clearEdges);
+    document.documentElement.addEventListener("pointerleave", () => setEdges([0, 0, 0, 0]));
+
     new ResizeObserver(resize).observe(canvasBox);
     setState("empty");
   }

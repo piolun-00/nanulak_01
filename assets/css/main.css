@@ -336,6 +336,20 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   touch-action: none;
   cursor: url("../img/icons/cursor-pencil.svg") 6 26, crosshair;
 }
+.draw__canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid transparent;
+  border-color:
+    color-mix(in oklch, var(--color-ink-muted) calc(var(--edge-t, 0) * 100%), transparent)
+    color-mix(in oklch, var(--color-ink-muted) calc(var(--edge-r, 0) * 100%), transparent)
+    color-mix(in oklch, var(--color-ink-muted) calc(var(--edge-b, 0) * 100%), transparent)
+    color-mix(in oklch, var(--color-ink-muted) calc(var(--edge-l, 0) * 100%), transparent);
+  transition: border-color 120ms linear;
+  z-index: 2;
+}
 .draw__surface {
   position: absolute;
   inset: 0;
