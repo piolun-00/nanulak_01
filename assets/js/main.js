@@ -324,7 +324,7 @@
 
     function showMessage(text, tone) {
       clearTimeout(confirmTimer);
-      confirmation.textContent = text;
+      writeMessage(confirmation, text);
       draw.dataset.message = tone || "ok";
       if (draw.dataset.state !== "added") draw.dataset.state = tone === "error" ? "rejected" : draw.dataset.state;
       confirmTimer = setTimeout(hideMessage, tone === "error" ? 6000 : 4000);
@@ -355,6 +355,27 @@
     setState("empty");
   }
 
+  // Komunikat „wpisuje się” jak pisany ręką: tekst odsłania się od lewej,
+  // a strzałka na końcu dwa razy wskazuje misie. Animacje są w CSS (.msg).
+  function writeMessage(el, text) {
+    const m = text.match(/^(.*?)\s*([↑↓])$/);
+    el.textContent = "";
+    el.classList.remove("msg");
+    const body = document.createElement("span");
+    body.className = "msg__text";
+    body.textContent = m ? m[1] + " " : text;
+    el.appendChild(body);
+    if (m) {
+      const arrow = document.createElement("span");
+      arrow.className = "msg__arrow msg__arrow--" + (m[2] === "↑" ? "up" : "down");
+      arrow.textContent = m[2];
+      arrow.setAttribute("aria-hidden", "true");
+      el.appendChild(arrow);
+    }
+    void el.offsetWidth; // restart animacji przy kolejnym komunikacie
+    el.classList.add("msg");
+  }
+
   /* --- 2b. Popup z rysowaniem (pion: mobile i tablet pionowo) ------------- */
   // To samo pole rysowania co na poziomie: przy otwarciu przenosimy sekcję
   // .draw do okna, przy zamknięciu wraca na swoje miejsce. Rysunek zostaje.
@@ -369,7 +390,9 @@
     let ctaTimer = 0;
 
     cta.querySelector('[data-action="open-draw"]').addEventListener("click", () => {
+      clearTimeout(ctaTimer);
       ctaMessage.textContent = "";
+      ctaMessage.classList.remove("is-leaving");
       modal.appendChild(draw);
       popup.showModal();
       draw.querySelector(".draw__label").scrollIntoView?.({ block: "nearest" });
@@ -384,11 +407,29 @@
       if (!popup.open) return;
       popup.close();
       clearTimeout(ctaTimer);
-      ctaMessage.textContent = "Twój Nanulak dołączył do reszty ↑";
-      ctaTimer = setTimeout(() => { ctaMessage.textContent = ""; }, 6000);
+      writeMessage(ctaMessage, "Twój Nanulak dołączył do reszty ↑");
+      ctaTimer = setTimeout(() => {
+        ctaMessage.classList.add("is-leaving");
+        ctaTimer = setTimeout(() => { ctaMessage.textContent = ""; ctaMessage.classList.remove("is-leaving"); }, 300);
+      }, 6000);
       slider?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
   }
+
+  /* --- 2d. Przejście między układami -------------------------------------- */
+  // Zmiana układu (poziom ↔ pion, tablet ↔ telefon) nie skacze: bloki
+  // na moment znikają i wsuwają się na nowe miejsca, a rozmiary tekstu,
+  // płótna i misiów płyną dzięki przejściom w CSS.
+  const layoutQueries = [landscape, window.matchMedia("(max-width: 599px)"), window.matchMedia("(pointer: coarse)")];
+  let reflowTimer = 0;
+  layoutQueries.forEach((mq) => mq.addEventListener("change", () => {
+    const root = document.documentElement;
+    root.classList.remove("is-reflowing");
+    void root.offsetWidth;
+    root.classList.add("is-reflowing");
+    clearTimeout(reflowTimer);
+    reflowTimer = setTimeout(() => root.classList.remove("is-reflowing"), 900);
+  }));
 
   /* --- 2c. Hover: długość ścieżek podkreśleń do animacji rysowania ---------- */
   document.querySelectorAll(".mark__trace").forEach((path) => {
@@ -402,7 +443,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211051";
+        s.src = "assets/js/guard-model.js?v=202612211057";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -763,6 +804,8 @@
       apply();
     }, { passive: false });
     new ResizeObserver(measure).observe(root);
+    // misie płynnie zmieniają rozmiar przy zmianie układu: mierzymy po przejściu
+    list.addEventListener("transitionend", (e) => { if (e.propertyName === "width") measure(); });
     window.addEventListener("load", measure);
 
     build();

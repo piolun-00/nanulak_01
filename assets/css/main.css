@@ -527,7 +527,7 @@ html:has(.popup[open]) { overflow: hidden; }
     z-index: 1;
   }
   .draw[data-state="added"] .draw__confirmation,
-  .draw[data-state="rejected"] .draw__confirmation { opacity: 1; }
+  .draw[data-state="rejected"] .draw__confirmation { opacity: 1; transition: none; }
 
   .draw__actions {
     position: absolute;
@@ -575,6 +575,56 @@ html:has(.popup[open]) { overflow: hidden; }
 .draw__action--reset .draw__mark { left: 7.1px; top: 17.2px; width: 144.5px; height: 6.1px; }
 .draw__action--add .draw__mark { left: 3px; top: 15.6px; width: 151.2px; height: 7.2px; }
 
+
+
+/* --- Komunikaty: tekst „wpisuje się”, strzałka wskazuje misie ------------- */
+.msg .msg__text {
+  display: inline-block;
+  animation: msg-write 720ms steps(28, end) both;
+}
+.msg .msg__arrow {
+  margin-left: 0.6ch;
+  display: inline-block;
+  animation: msg-pop 260ms 640ms cubic-bezier(.2, .8, .2, 1.4) both,
+             var(--arrow-anim) 900ms 900ms ease-in-out 2;
+}
+.msg__arrow--down { --arrow-anim: msg-nudge-down; }
+.msg__arrow--up { --arrow-anim: msg-nudge-up; }
+@keyframes msg-write {
+  from { clip-path: inset(0 100% 0 0); }
+  to   { clip-path: inset(0 0 0 0); }
+}
+@keyframes msg-pop {
+  from { opacity: 0; transform: scale(.4); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes msg-nudge-down { 0%, 100% { transform: none; } 50% { transform: translateY(4px); } }
+@keyframes msg-nudge-up   { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }
+.draw-cta__message { transition: opacity 280ms ease, transform 280ms ease; }
+.draw-cta__message.is-leaving { opacity: 0; transform: translateY(-4px); }
+
+/* --- Przejście między układami ------------------------------------------- */
+/* Ciągłe wartości (tekst, płótno, misie, odstępy) płyną przy zmianie progu. */
+.info, .info__name, .info__address, .info__contact, .info__hours,
+.slider__item, .slider, .placeholder__main, .footer, .draw-cta {
+  transition: font-size 420ms cubic-bezier(.3, .7, .2, 1),
+              width 420ms cubic-bezier(.3, .7, .2, 1),
+              height 420ms cubic-bezier(.3, .7, .2, 1),
+              margin 420ms cubic-bezier(.3, .7, .2, 1),
+              padding 420ms cubic-bezier(.3, .7, .2, 1);
+}
+/* Zmiana kolumn na pion i odwrotnie: bloki wsuwają się na nowe miejsca. */
+.is-reflowing .placeholder > * {
+  animation: reflow-in 620ms cubic-bezier(.2, .7, .2, 1) both;
+}
+.is-reflowing .placeholder > :nth-child(2) { animation-delay: 40ms; }
+.is-reflowing .placeholder > :nth-child(3) { animation-delay: 80ms; }
+.is-reflowing .placeholder > :nth-child(4) { animation-delay: 120ms; }
+.is-reflowing .placeholder > :nth-child(5) { animation-delay: 160ms; }
+@keyframes reflow-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
 
 /* --- Ruch ------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
