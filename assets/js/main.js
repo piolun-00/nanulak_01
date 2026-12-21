@@ -373,24 +373,44 @@
     setState("empty");
   }
 
-  // Komunikat „wpisuje się” jak pisany ręką: tekst odsłania się od lewej,
-  // a strzałka na końcu dwa razy wskazuje misie. Animacje są w CSS (.msg).
+  // Komunikat „pisze się” znak po znaku (także w drugiej linii, po pierwszej),
+  // a strzałka na końcu dwa razy wskazuje misie. Czytnik ekranu dostaje od
+  // razu cały tekst (ukryty span), litery do animacji są aria-hidden.
+  const CHAR_MS = 22;
   function writeMessage(el, text) {
     const m = text.match(/^(.*?)\s*([↑↓])$/);
+    const body = m ? m[1] : text;
     el.textContent = "";
     el.classList.remove("msg");
-    const body = document.createElement("span");
-    body.className = "msg__text";
-    body.textContent = m ? m[1] + " " : text;
-    el.appendChild(body);
+    const sr = document.createElement("span");
+    sr.className = "visually-hidden";
+    sr.textContent = text.replace(/\s*[↑↓]$/, "");
+    const vis = document.createElement("span");
+    vis.setAttribute("aria-hidden", "true");
+    let i = 0;
+    body.split(" ").forEach((word, w) => {
+      if (w) vis.appendChild(document.createTextNode(" "));
+      const wEl = document.createElement("span");
+      wEl.className = "msg__word";
+      for (const ch of word) {
+        const c = document.createElement("span");
+        c.className = "msg__char";
+        c.textContent = ch;
+        c.style.animationDelay = `${i++ * CHAR_MS}ms`;
+        wEl.appendChild(c);
+      }
+      vis.appendChild(wEl);
+      i++; // spacja też „trwa”
+    });
     if (m) {
       const arrow = document.createElement("span");
       arrow.className = "msg__arrow msg__arrow--" + (m[2] === "↑" ? "up" : "down");
       arrow.textContent = m[2];
-      arrow.setAttribute("aria-hidden", "true");
-      el.appendChild(arrow);
+      arrow.style.setProperty("--arrow-delay", `${i * CHAR_MS}ms`);
+      vis.appendChild(arrow);
     }
-    void el.offsetWidth; // restart animacji przy kolejnym komunikacie
+    el.append(sr, vis);
+    void el.offsetWidth;
     el.classList.add("msg");
   }
 
@@ -496,7 +516,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211129";
+        s.src = "assets/js/guard-model.js?v=202612211130";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);

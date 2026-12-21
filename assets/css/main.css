@@ -606,21 +606,29 @@ html:has(.popup[open]) { overflow: hidden; }
 
 
 /* --- Komunikaty: tekst „wpisuje się”, strzałka wskazuje misie ------------- */
-.msg .msg__text {
-  display: inline-block;
-  animation: msg-write 720ms steps(28, end) both;
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.msg__word { display: inline-block; white-space: nowrap; }
+.msg .msg__char {
+  animation: msg-char 120ms ease-out both;
 }
 .msg .msg__arrow {
   margin-left: 0.6ch;
   display: inline-block;
-  animation: msg-pop 260ms 640ms cubic-bezier(.2, .8, .2, 1.4) both,
-             var(--arrow-anim) 900ms 900ms ease-in-out 2;
+  animation: msg-pop 260ms var(--arrow-delay, 0ms) cubic-bezier(.2, .8, .2, 1.4) both,
+             var(--arrow-anim) 900ms calc(var(--arrow-delay, 0ms) + 260ms) ease-in-out 2;
 }
 .msg__arrow--down { --arrow-anim: msg-nudge-down; }
 .msg__arrow--up { --arrow-anim: msg-nudge-up; }
-@keyframes msg-write {
-  from { clip-path: inset(0 100% 0 0); }
-  to   { clip-path: inset(0 0 0 0); }
+@keyframes msg-char {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @keyframes msg-pop {
   from { opacity: 0; transform: scale(.4); }
