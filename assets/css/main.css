@@ -472,11 +472,11 @@ html:has(.popup[open]) { overflow: hidden; }
     grid-template-rows: minmax(0, 1fr) auto auto;
     row-gap: clamp(32px, 6svh, 64px);
     padding: 32px 0 12px;
+    /* Wysokość ekranu, ale pole rysowania nie może być niższe, niż wymaga
+       linia bazowa „pon.–pt.” (--page-min liczy JS). Wtedy strona rośnie
+       ponad ekran i się przewija; slider i stopka nigdy się nie ściskają. */
     height: 100vh;
-    height: 100svh;
-    /* Minimum: poniżej tej wysokości strona się przewija zamiast ściskać.
-       Przy 760 px płótno ma ok. 360 px, a tekst info 37 px. */
-    min-height: 760px;
+    height: max(100svh, var(--page-min, 0px));
   }
   .notice { display: none; }
 
@@ -537,7 +537,6 @@ html:has(.popup[open]) { overflow: hidden; }
     container-type: size;
   }
   .draw > * { --edge: 36px; --size: min(100cqw, 100cqh - 2 * var(--edge)); }
-  .draw { min-height: calc(360px + 72px); } /* płótno nie mniejsze niż 360 px */
   .draw__label {
     position: absolute;
     left: 0;
@@ -587,6 +586,10 @@ html:has(.popup[open]) { overflow: hidden; }
 /* Tablet poziomo: rysowanie palcem, kontakty w kolumnie (węższa kolumna) */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
   .info { --text-xl: min(max(4.9svh, 37px), 6.9cqw); }
+  /* Na tablecie pole rysowania kończy się na linii bazowej godzin otwarcia:
+     akcje przy jego dolnej krawędzi stoją dokładnie na niej. */
+  .draw { align-self: start; height: var(--draw-min, auto); }
+  /* (pole może przy tym wejść w odstęp nad sliderem; strona się nie przewija) */
   .info__contacts { flex-direction: column; gap: calc(var(--text-xl) * 0.3); }
   .draw__label-text--mouse { display: none; }
   .draw__label-text--touch { display: inline; }

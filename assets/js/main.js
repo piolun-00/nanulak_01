@@ -469,6 +469,50 @@
     reflowTimer = setTimeout(() => root.classList.remove("is-reflowing"), 900);
   }));
 
+  /* --- 2d. Minimalna wysokość pola rysowania (poziom) ---------------------
+     Pole nigdy nie jest niższe, niż trzeba, żeby linia bazowa akcji („Dodaj”,
+     „Zacznij od nowa”, przy dolnej krawędzi pola) wypadła na linii bazowej
+     „pon.–pt. 7:00–17:30”. Poniżej tej wysokości strona się przewija.
+     Linię bazową mierzy zerowy element wstawiony w tekst. */
+  {
+    const hours = document.querySelector(".info__hours");
+    const actionText = draw?.querySelector(".draw__actions .draw__action-text");
+    const root = document.querySelector(".placeholder");
+    if (hours && actionText && draw && root) {
+      const probe = () => {
+        const el = document.createElement("span");
+        el.setAttribute("aria-hidden", "true");
+        el.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+        return el;
+      };
+      const pH = probe(), pA = probe();
+      hours.appendChild(pH);
+      actionText.appendChild(pA);
+      const coarse = window.matchMedia("(pointer: coarse)");
+      const measure = () => {
+        if (!landscape.matches || popup?.open) { root.style.removeProperty("--draw-min"); root.style.removeProperty("--page-min"); return; }
+        const d = draw.getBoundingClientRect();
+        const toHours = pH.getBoundingClientRect().top - d.top; // od góry pola do bazowej godzin
+        const belowBase = d.bottom - pA.getBoundingClientRect().top; // od bazowej akcji do dołu pola
+        const min = Math.ceil(toHours + belowBase);
+        root.style.setProperty("--draw-min", `${min}px`);
+        // Desktop: cała strona rośnie tak, żeby pole rysowania miało co
+        // najmniej tę wysokość (reszta wierszy siatki ma stałą wysokość).
+        // Tablet: pole po prostu sięga linii godzin (CSS), bez przewijania.
+        if (coarse.matches) { root.style.removeProperty("--page-min"); return; }
+        const rest = root.getBoundingClientRect().height - draw.parentElement.getBoundingClientRect().height;
+        root.style.setProperty("--page-min", `${Math.ceil(min + rest)}px`);
+      };
+      new ResizeObserver(measure).observe(hours.parentElement);
+      landscape.addEventListener("change", measure);
+      document.fonts?.ready.then(measure);
+      window.addEventListener("load", measure);
+      window.addEventListener("resize", measure);
+      document.addEventListener("transitionend", (e) => { if (e.propertyName === "font-size") measure(); });
+      measure();
+    }
+  }
+
   /* --- 2e. Obrys pola rysowania do testów pozycji (#obrys lub #debug) ----- */
   const frameToggle = () => document.documentElement.classList.toggle("show-frame", /obrys|debug/.test(location.hash));
   window.addEventListener("hashchange", frameToggle);
@@ -486,7 +530,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211143";
+        s.src = "assets/js/guard-model.js?v=202612211149";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
