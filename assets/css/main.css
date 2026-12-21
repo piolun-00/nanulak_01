@@ -77,7 +77,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* --- Wspólne style tekstu --------------------------------------------------- */
 .notice,
-.footer__notice,
 .draw__label,
 .draw__confirmation,
 .draw__action-text {
@@ -252,6 +251,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   flex-direction: column;
   gap: 4px;
 }
+.footer__notice,
 .footer__link,
 .footer__copy,
 .status__text {
