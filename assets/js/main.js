@@ -1,6 +1,6 @@
 /* ==========================================================================
    Nanulak — zaślepka
-   1. Status otwarte/zamknięte (pon.–pt. 7:00–17:30, czas Warszawy)
+   1. Status otwarte/zamknięte (pon.–pt. 7:00–17:30, czas Warszawy, bez świąt)
    2. Rysowanie misia (desktop myszą, tablet poziomo palcem)
    3. Strażnik rysunku: odrzuca to, co nie jest konturem misia
    4. Zapis własnych misiów tylko w pamięci przeglądarki (localStorage)
@@ -11,20 +11,74 @@
 
   /* --- 1. Status --------------------------------------------------------- */
   const status = document.querySelector("[data-status]");
+  // Godziny i dni otwarcia liczymy zawsze w czasie Warszawy,
+  // niezależnie od strefy czasowej odwiedzającego.
+  const OPEN_FROM = 7 * 60, OPEN_TO = 17 * 60 + 30;
+
+  function warsawNow(date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Warsaw", year: "numeric", month: "numeric", day: "numeric",
+      weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(date);
+    const get = (t) => parts.find((p) => p.type === t)?.value;
+    return {
+      y: Number(get("year")), m: Number(get("month")), d: Number(get("day")),
+      weekday: get("weekday"), minutes: Number(get("hour")) * 60 + Number(get("minute")),
+    };
+  }
+
+  // Niedziela Wielkanocna (algorytm Meeusa/Jonesa/Butchera, kalendarz gregoriański)
+  function easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+    const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return Date.UTC(y, month - 1, day);
+  }
+
+  // Dni wolne od pracy w Polsce (ustawa o dniach wolnych od pracy)
+  function polishHolidays(y) {
+    const key = (t) => new Date(t).toISOString().slice(0, 10);
+    const fixed = (m, d) => key(Date.UTC(y, m - 1, d));
+    const e = easter(y), DAY = 86400000;
+    const list = [
+      fixed(1, 1),            // Nowy Rok
+      fixed(1, 6),            // Trzech Króli
+      key(e),                 // Wielkanoc
+      key(e + DAY),           // Poniedziałek Wielkanocny
+      fixed(5, 1),            // Święto Pracy
+      fixed(5, 3),            // Święto Konstytucji 3 Maja
+      key(e + 49 * DAY),      // Zielone Świątki
+      key(e + 60 * DAY),      // Boże Ciało
+      fixed(8, 15),           // Wniebowzięcie NMP
+      fixed(11, 1),           // Wszystkich Świętych
+      fixed(11, 11),          // Święto Niepodległości
+      fixed(12, 25),          // Boże Narodzenie
+      fixed(12, 26),          // drugi dzień świąt
+    ];
+    if (y >= 2025) list.push(fixed(12, 24)); // Wigilia, wolna od 2025
+    return new Set(list);
+  }
+
+  function isOpen(date = new Date()) {
+    const now = warsawNow(date);
+    if (now.weekday === "Sat" || now.weekday === "Sun") return false;
+    const today = `${now.y}-${String(now.m).padStart(2, "0")}-${String(now.d).padStart(2, "0")}`;
+    if (polishHolidays(now.y).has(today)) return false;
+    return now.minutes >= OPEN_FROM && now.minutes < OPEN_TO;
+  }
+
   function updateStatus() {
     if (!status) return;
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Warsaw", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).formatToParts(new Date());
-    const get = (t) => parts.find((p) => p.type === t)?.value;
-    const day = get("weekday");
-    const minutes = Number(get("hour")) * 60 + Number(get("minute"));
-    const weekday = !["Sat", "Sun"].includes(day);
-    const open = weekday && minutes >= 7 * 60 && minutes < 17 * 60 + 30;
+    const open = isOpen();
     status.classList.toggle("status--open", open);
     status.classList.toggle("status--closed", !open);
     status.querySelector(".status__text").textContent = open ? "Jesteśmy otwarci" : "Jesteśmy zamknięci";
   }
+  window.__nanulakIsOpen = isOpen;
   updateStatus();
   setInterval(updateStatus, 60 * 1000);
 
@@ -307,7 +361,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211031";
+        s.src = "assets/js/guard-model.js?v=202612211032";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
