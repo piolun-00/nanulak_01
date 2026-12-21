@@ -589,7 +589,11 @@ html:has(.popup[open]) { overflow: hidden; }
   /* Na tablecie pole rysowania kończy się na linii bazowej godzin otwarcia:
      akcje przy jego dolnej krawędzi stoją dokładnie na niej. */
   .draw { align-self: start; height: var(--draw-min, auto); }
-  /* (pole może przy tym wejść w odstęp nad sliderem; strona się nie przewija) */
+  /* Górny wiersz ma wysokość treści (do linii godzin), slider stoi
+     wyśrodkowany w pionie w przestrzeni między nim a stopką. */
+  .placeholder { grid-template-rows: auto minmax(auto, 1fr) auto; }
+  .placeholder__main { grid-template-rows: auto; }
+  .slider { align-self: center; --bear: min(166px, 19svh); } /* niski ekran (pasek Safari): mniejsze misie */
   .info__contacts { flex-direction: column; gap: calc(var(--text-xl) * 0.3); }
   .draw__label-text--mouse { display: none; }
   .draw__label-text--touch { display: inline; }
