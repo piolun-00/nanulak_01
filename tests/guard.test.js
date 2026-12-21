@@ -31,6 +31,9 @@ const gappy = [0, 1, 2].map((k) => dens(Array.from({ length: 41 }, (_, i) => { c
 const penis = dens([[.46, .6], [.46, .42], [.48, .38], [.52, .38], [.54, .42], [.54, .6]]);
 
 const MUST_PASS = {
+  'Radek: bez obrysu, same detale (brwi, rumieńce, kły, W)': radek.detailsOnly.map((s) => dens(s)),
+  'bez obrysu: sam pysk wokół nosa': [loop(.5, .53, .1, .07)],
+  'bez obrysu: tylko brwi i rumieńce': [dens([[.36, .40], [.40, .37], [.45, .39]]), dens([[.55, .39], [.60, .37], [.64, .40]]), loop(.38, .58, .025), loop(.62, .58, .025)],
   'Radek: kokardka i rumieniec': bowAndCheek,
   'Radek: kokardka, wyżej': jitter(bowAndCheek, 1, -0.03),
   'Radek: kokardka, mniejszy': jitter(bowAndCheek, 0.94, 0),
@@ -46,6 +49,12 @@ const MUST_PASS = {
   'obrys poprawiony drugi raz': [loop(C, C, .30, .30, 120), loop(C, C, .34, .33, 120)],
 };
 const MUST_REJECT = {
+  'bez obrysu: napis pod pyskiem': [...Array.from({ length: 4 }, (_, k) => dens([[.38 + k * .06, .66], [.40 + k * .06, .74], [.42 + k * .06, .66], [.44 + k * .06, .74], [.46 + k * .06, .66]]))],
+  'bez obrysu: fallus obok buzi': [dens([[.62, .70], [.62, .52], [.65, .47], [.69, .47], [.72, .52], [.72, .70]]), loop(.60, .72, .03), loop(.74, .72, .03)],
+  'bez obrysu: kreska daleko od buzi': [dens([[.05, .9], [.3, .95]])],
+  'bez obrysu: bazgroły wokół buzi': [dens(Array.from({ length: 40 }, (_, i) => [.3 + (i % 2) * .4, .3 + i * .01]))],
+  'Radek: kontur w kształcie fallusa': radek.phallicOutline.map((s) => dens(s)),
+  'fallus-kontur węższy': radek.phallicOutline.map((s) => dens(s.map(([x, y]) => [0.5 + (x - 0.5) * 0.85, y]))),
   'bazgroły po buzi': [ring, dens(Array.from({ length: 30 }, (_, i) => [.42 + (i % 2) * .16, .40 + i * .007]))],
   'napis po buzi': [ring, ...Array.from({ length: 5 }, (_, k) => dens([[.41 + k * .035, .47], [.42 + k * .035, .53], [.43 + k * .035, .47], [.44 + k * .035, .53]]))],
   'fallus na buzi': [ring, penis],
@@ -53,7 +62,6 @@ const MUST_REJECT = {
   'fallus jako kontur': [circle(0.25, 200, (a) => { const d = Math.abs(((a - Math.PI / 2 + Math.PI) % (2 * Math.PI)) - Math.PI); return d < 0.25 ? 0.25 + 0.264 * (1 - d / 0.25) : 0.25; })],
   'kreska zamiast konturu': [dens([[.2, .15], [.8, .15]])],
   'sam łuk (pół głowy)': [dens(Array.from({ length: 41 }, (_, i) => { const a = Math.PI + (i / 40) * Math.PI; return [C + Math.cos(a) * .32, C + Math.sin(a) * .32]; }))],
-  'sam pysk wokół nosa': [loop(.5, .53, .1, .07)],
   'napis bez konturu': Array.from({ length: 6 }, (_, k) => P(Array.from({ length: 20 }, (_, i) => [0.1 + k * 0.13 + (i % 5) * 0.01, 0.1 + (i % 2) * 0.08]))),
 };
 
@@ -66,11 +74,13 @@ const MUST_REJECT = {
   const run = async (set, expectOk) => {
     for (const [name, strokes] of Object.entries(set)) {
       const r = await p.evaluate((s) => window.__nanulakCheck(s), strokes);
+      if (process.env.SIL) console.log('   sil', JSON.stringify(await p.evaluate((s) => window.__nanulakSil(s), strokes)));
       const good = r.ok === expectOk;
       if (!good) fail++;
       console.log(`${good ? 'ok  ' : 'BŁĄD'} ${expectOk ? 'przechodzi' : 'odrzuca  '}  ${name}${r.ok ? '' : '  (' + r.reason + ')'}`);
     }
   };
+  if (process.env.SIL) await p.evaluate(() => { window.__silLog = []; });
   await run(MUST_PASS, true);
   await run(MUST_REJECT, false);
 
@@ -97,10 +107,12 @@ const MUST_REJECT = {
       const path = Object.keys(bins).map(Number).sort((a, b) => a - b).map((a) => [bins[a][0], bins[a][1], 1]);
       path.push(path[0]);
       const res = window.__nanulakCheck([{ points: path }]);
+      if (window.__silLog) window.__silLog.push(id + ' ' + JSON.stringify(window.__nanulakSil([{ points: path }])));
       out[id] = res.ok ? true : res.reason;
     }
     return out;
   });
+  if (process.env.SIL) console.log((await p.evaluate(() => window.__silLog)).join('\n'));
   for (const [id, r] of Object.entries(figma)) { if (r !== true) fail++; console.log(`${r === true ? 'ok  ' : 'BŁĄD'} przechodzi  miś ${id} z Figmy${r === true ? '' : '  (' + r + ')'}`); }
 
   await b.close();

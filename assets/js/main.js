@@ -280,6 +280,9 @@
       current = null;
       render(ctx, size);
     };
+    // iOS: bez menu „Kopiuj / Sprawdź…” i zaznaczania przy długim przytrzymaniu
+    for (const type of ["contextmenu", "selectstart", "dragstart"]) draw.addEventListener(type, (e) => e.preventDefault());
+    canvasBox.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
     canvasBox.addEventListener("pointerup", end);
     canvasBox.addEventListener("pointercancel", end);
     canvasBox.addEventListener("lostpointercapture", end);
@@ -443,7 +446,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211057";
+        s.src = "assets/js/guard-model.js?v=202612211104";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -501,6 +504,11 @@
     if (face.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "face-shape");
     //    – ostre narożniki (litery, cyfry, gwiazdki); detale misia są łagodne
     if (face.corners >= 5) return reject(SOFT, "face-writing");
+    // Bez obrysu głowy: Radek dopuszcza misie z samymi detalami twarzy
+    // (brwi, rumieńce, kły, zygzaki pod pyskiem). Wtedy wszystko musi leżeć
+    // blisko buzi, a reguły „nie bazgrać / nie pisać / bez kształtów” działają
+    // na całym tym obszarze.
+    if (!enclosesFace(all, C, FACE_R)) return detailsOnly();
     if (pts.length < 40) return reject(CLOSE, "too-short");
     if (list.length > 14) return reject(SOFT, "too-many-strokes");
 
@@ -516,7 +524,7 @@
     //    „zalewamy” płótno od krawędzi. Buzia musi zostać sucha, czyli być
     //    w środku konturu. Dzięki temu przechodzą kontury z kilku kresek,
     //    nakładki, kontur zahaczający o pyszczek i dodatki (kokardki, rumieńce).
-    if (!covered || !enclosesFace(all, C, FACE_R)) return reject(CLOSE, "not-closed");
+    if (!covered) return reject(CLOSE, "not-closed");
 
     // c) jedna warstwa konturu: napis lub kilka kształtów daje wiele warstw na promieniu
     let multi = 0;
@@ -539,12 +547,72 @@
     const longBins = outer.filter((r) => r > median * 1.45).length;
     if (longBins / covered > 0.3) return reject(SOFT, "elongated");
 
+    // d2) sylwetka „fallusa”: dwa płaty z wcięciem NA DOLE i zwężająca się
+    //     kopuła u góry. Misie mają wcięcie (między uszami) tylko u góry.
+    if (phallicSilhouette(bins, pts, C, median).flag) return reject(SOFT, "silhouette");
+
     // e) rozsądna ilość „tuszu”: max ok. 3 obwody głowy
     const ink = totalLength(list);
     if (ink > 2 * Math.PI * median * 3.2) return reject(SOFT, "too-much-ink");
 
     return { ok: true };
+
+    function detailsOnly() {
+      const R2 = FACE_R * 1.55;
+      if (all.some(([x, y]) => Math.hypot(x - C, y - C) > R2)) return reject(CLOSE, "not-closed");
+      if (list.length > 14) return reject(SOFT, "too-many-strokes");
+      const d = faceInk(list, C, R2);
+      if (d.length < faceCirc * 0.25) return reject(CLOSE, "too-short");
+      if (d.length > faceCirc * 3) return reject(SOFT, "details-ink");
+      if (d.cover > 0.4) return reject(SOFT, "details-cover");
+      if (d.length > faceCirc * 0.3 && d.turn / d.length > 9 / FACE_R) return reject(SOFT, "details-scribble");
+      if (d.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "details-shape");
+      if (d.corners >= 8) return reject(SOFT, "details-writing");
+      return { ok: true };
+    }
   }
+
+  function phallicSilhouette(bins, pts, C, median) {
+    const B = bins.length;
+    const r = bins.map((b) => (b.length ? Math.max(...b) : null));
+    const at = (i) => r[((i % B) + B) % B];
+    const W = Math.round(B * 35 / 360), G = Math.max(1, Math.round(B * 10 / 360));
+    let best = { dip: 0, i: -1 };
+    // tylko dół rysunku (50°–130°, oś y w dół): uszy misia są zawsze u góry,
+    // a wcięcie z dwoma płatami na dole to typowy kształt fallusa
+    const i0 = Math.floor(B * 50 / 360), i1 = Math.ceil(B * 130 / 360);
+    for (let i = i0; i <= i1; i++) {
+      if (at(i) == null) continue;
+      let L = 0, R = 0;
+      for (let k = G; k <= W; k++) { L = Math.max(L, at(i - k) ?? 0); R = Math.max(R, at(i + k) ?? 0); }
+      const dip = (Math.min(L, R) - at(i)) / median;
+      if (dip > best.dip) best = { dip, i };
+    }
+    if (best.i < 0) return { flag: false, dip: 0, narrow: 1 };
+    // szerokość końca naprzeciw wcięcia, względem największej szerokości
+    const phi = ((best.i + 0.5) / B) * Math.PI * 2 + Math.PI;
+    const ux = Math.cos(phi), uy = Math.sin(phi);
+    let maxT = -Infinity, vMin = Infinity, vMax = -Infinity;
+    const proj = pts.map(([x, y]) => {
+      const dx = x - C, dy = y - C, t = dx * ux + dy * uy, v = -dx * uy + dy * ux;
+      if (t > maxT) maxT = t;
+      if (v < vMin) vMin = v;
+      if (v > vMax) vMax = v;
+      return [t, v];
+    });
+    let cMin = Infinity, cMax = -Infinity;
+    for (const [t, v] of proj) if (t > maxT * 0.55) { if (v < cMin) cMin = v; if (v > cMax) cMax = v; }
+    const narrow = (cMax - cMin) / (vMax - vMin || 1);
+    const ang = Math.round(((best.i + 0.5) / B) * 360);
+    return { flag: best.dip > 0.16 && narrow < 0.62, dip: best.dip, narrow, ang };
+  }
+  window.__nanulakSil = (list) => {
+    const C = 0.5, all = resample(list, 0.006), B = 72, bins = Array.from({ length: B }, () => []);
+    const pts = all.filter(([x, y]) => Math.hypot(x - C, y - C) >= (FACE_RATIO / 2) * 0.92);
+    for (const [x, y] of pts) { const a = (Math.atan2(y - C, x - C) + Math.PI * 2) % (Math.PI * 2); bins[Math.floor((a / (Math.PI * 2)) * B) % B].push(Math.hypot(x - C, y - C)); }
+    const o = bins.filter((b) => b.length).map((b) => Math.max(...b)).sort((a, b) => a - b);
+    return phallicSilhouette(bins, pts, C, o[Math.floor(o.length / 2)]);
+  };
 
   // Czy kontur otacza buzię: zalewanie od krawędzi siatki 120×120.
   // Buzia jest „w środku”, jeśli zalanie nie dotarło do nosa i do większości
@@ -722,6 +790,7 @@
     let offset = 0, setWidth = 0, stride = 0;
     let dragging = false, startX = 0, startOffset = 0, moved = false;
     let resumeAt = 0, last = performance.now();
+    let samples = [];
 
     function shuffle(a) {
       for (let i = a.length - 1; i > 0; i--) {
@@ -753,14 +822,24 @@
       if (setWidth > 0) offset = ((offset % setWidth) + setWidth) % setWidth;
       list.style.transform = `translate3d(${-offset}px, 0, 0)`;
     }
+    // Ruch taśmy: po puszczeniu palca/myszy taśma jedzie z rozpędem i hamuje
+    // (tarcie), a potem łagodnie wraca do własnego tempa (rozpędzanie z easingiem).
+    let velocity = 0;        // px/s, rozpęd po puszczeniu
+    let auto = 1;            // 0–1, udział automatycznej jazdy
+    const FRICTION = 3.2;    // im więcej, tym krótszy ślizg
     function tick(now) {
-      const dt = Math.min((now - last) / 1000, 0.1);
+      const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      // Taśma jedzie zawsze; zatrzymuje ją tylko przeciąganie (i chwilę po nim).
-      // Bez pauzy na najechanie myszą: Radek chce, żeby misie płynęły cały czas.
-      if (!dragging && now >= resumeAt) {
-        // przy „ograniczeniu ruchu” w systemie taśma jedzie wolniej, ale jedzie
-        offset += SPEED * (reduced.matches ? 0.5 : 1) * dt;
+      if (!dragging) {
+        const cruise = SPEED * (reduced.matches ? 0.5 : 1);
+        if (Math.abs(velocity) > 1) {
+          offset += velocity * dt;
+          velocity *= Math.exp(-FRICTION * dt);
+        } else velocity = 0;
+        // automat wraca dopiero, gdy ślizg wygaśnie, z łagodnym narastaniem
+        const target = now >= resumeAt && Math.abs(velocity) < cruise ? 1 : 0;
+        auto += (target - auto) * (1 - Math.exp(-dt * (target ? 1.6 : 12)));
+        offset += cruise * auto * dt;
         apply();
       }
       requestAnimationFrame(tick);
@@ -770,6 +849,8 @@
       if (e.pointerType === "mouse" && e.button !== 0) return;
       dragging = true; moved = false;
       startX = e.clientX; startOffset = offset;
+      velocity = 0; auto = 0;
+      samples = [[performance.now(), offset]];
       root.classList.add("is-dragging");
     });
     window.addEventListener("pointermove", (e) => {
@@ -777,12 +858,20 @@
       const dx = e.clientX - startX;
       if (Math.abs(dx) > 3) moved = true;
       offset = startOffset - dx;
+      const t = performance.now();
+      samples.push([t, offset]);
+      while (samples.length > 2 && t - samples[0][0] > 100) samples.shift();
       apply();
     });
     const release = () => {
       if (!dragging) return;
       dragging = false;
-      resumeAt = performance.now() + 1500;
+      // prędkość z ostatnich ~100 ms ruchu palca = rozpęd ślizgu
+      const t = performance.now();
+      const [t0, o0] = samples[0];
+      velocity = t - t0 > 0 && t - samples[samples.length - 1][0] < 80 ? ((offset - o0) / (t - t0)) * 1000 : 0;
+      velocity = Math.max(-4000, Math.min(4000, velocity));
+      resumeAt = t + 600;
       root.classList.remove("is-dragging");
     };
     window.addEventListener("pointerup", release);

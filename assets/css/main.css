@@ -603,6 +603,17 @@ html:has(.popup[open]) { overflow: hidden; }
 .draw-cta__message { transition: opacity 280ms ease, transform 280ms ease; }
 .draw-cta__message.is-leaving { opacity: 0; transform: translateY(-4px); }
 
+/* --- Bez zaznaczania przy rysowaniu i przeciąganiu (iPad: długie przytrzymanie
+   zaznaczało tekst i płótno, wyskakiwało menu systemowe). Kontakty i adres
+   zostają do zaznaczania. */
+.draw, .draw *, .popup, .popup *, .slider, .slider *, .draw-cta, .draw-cta *, .draw__action {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.draw__canvas, .draw__surface { touch-action: none; }
+
 /* --- Przejście między układami ------------------------------------------- */
 /* Ciągłe wartości (tekst, płótno, misie, odstępy) płyną przy zmianie progu. */
 .info, .info__name, .info__address, .info__contact, .info__hours,
