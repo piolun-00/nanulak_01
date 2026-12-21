@@ -171,12 +171,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .info__contact--phone-2 .info__mark {
   left: 0.292em; top: 0.217em; width: 7.027em; height: 0.894em;
 }
-/* adres: dwie linie, każda ma własne podkreślenie na całą swoją szerokość */
+/* adres: dwie linie, jedno podkreślenie (pod pierwszą, dłuższą linią) */
 .info__contact--address { display: inline; font: inherit; color: inherit; }
 .info__line { position: relative; display: inline-block; }
 .info__line .info__mark { z-index: -1; left: 0; width: 100%; }
 .info__mark--line-1 { top: -0.08em; height: 1.139em; transform: rotate(-1.2deg); }
-.info__mark--line-2 { top: 0.217em; height: 0.894em; }
 /* Animacja „rysowania ręką”: podkreślenie rysuje się wzdłuż własnej kreski,
    od jej początku do końca (pętle też). Maska SVG to linia środkowa pędzla;
    JS mierzy jej długość (--len), a CSS przesuwa stroke-dashoffset do zera.
