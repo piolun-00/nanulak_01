@@ -469,40 +469,10 @@
     reflowTimer = setTimeout(() => root.classList.remove("is-reflowing"), 900);
   }));
 
-  /* --- 2e. Akcje pola rysowania na linii bazowej godzin otwarcia ---------- */
-  // Na poziomie „Dodaj do reszty” i „Zacznij od nowa” stoją na tej samej linii
-  // bazowej co „pon.–pt. 7:00–17:30”. Linię bazową mierzymy zerowym elementem
-  // wstawionym w tekst (jego górna krawędź leży dokładnie na linii bazowej).
-  const hours = document.querySelector(".info__hours");
-  const actions = draw?.querySelector(".draw__actions");
-  if (hours && actions && draw) {
-    const probe = () => {
-      const el = document.createElement("span");
-      el.setAttribute("aria-hidden", "true");
-      el.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
-      return el;
-    };
-    const pH = probe(), pA = probe();
-    hours.appendChild(pH);
-    actions.querySelector(".draw__action-text").appendChild(pA);
-    const align = () => {
-      if (!landscape.matches || popup?.open) { draw.style.removeProperty("--actions-bottom"); return; }
-      draw.style.removeProperty("--actions-bottom");
-      const delta = pH.getBoundingClientRect().top - pA.getBoundingClientRect().top;
-      const base = parseFloat(getComputedStyle(actions).bottom) || 0;
-      // może wyjść poniżej sekcji rysowania (wtedy wchodzi w odstęp nad sliderem)
-      draw.style.setProperty("--actions-bottom", `${base - delta}px`);
-    };
-    new ResizeObserver(align).observe(draw);
-    new ResizeObserver(align).observe(hours.parentElement);
-    landscape.addEventListener("change", align);
-    document.fonts?.ready.then(align);
-    window.addEventListener("load", align);
-    window.addEventListener("resize", align);
-    // rozmiar tekstu płynie przy zmianie układu: wyrównaj po przejściu
-    document.addEventListener("transitionend", (e) => { if (e.propertyName === "font-size") align(); });
-    align();
-  }
+  /* --- 2e. Obrys pola rysowania do testów pozycji (#obrys lub #debug) ----- */
+  const frameToggle = () => document.documentElement.classList.toggle("show-frame", /obrys|debug/.test(location.hash));
+  window.addEventListener("hashchange", frameToggle);
+  frameToggle();
 
   /* --- 2c. Hover: długość ścieżek podkreśleń do animacji rysowania ---------- */
   document.querySelectorAll(".mark__trace").forEach((path) => {
@@ -516,7 +486,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211130";
+        s.src = "assets/js/guard-model.js?v=202612211137";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -776,7 +746,7 @@
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
       const diag = Math.hypot(x1 - x0, y1 - y0);
-      return diag > 0 && len / diag > 4 && diag < 0.16;
+      return diag > 0 && len / diag > 3.5 && diag < 0.16;
     });
     for (const [si, st] of strokesR.entries()) {
       let prevA = null;
@@ -814,6 +784,14 @@
       closeRun();
     }
     // ostre narożniki wewnątrz buzi: kierunek przed i po punkcie (okno ~0,016)
+    // Narożniki przy zamalowaniu się nie liczą: zęby w zamalowanej paszczy
+    // czy postrzępiony brzeg rumieńca to rysunek, nie litery.
+    const fillBoxes = list.filter((_, i) => isFill[i]).map(({ points: st }) => {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [x, y] of st) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      return [x0 - 0.03, y0 - 0.03, x1 + 0.03, y1 + 0.03];
+    });
+    const nearFill = (x, y) => fillBoxes.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
     let corners = 0;
     for (const [si, st] of strokesR.entries()) {
       if (isFill[si]) continue;
@@ -824,7 +802,7 @@
         const a2 = Math.atan2(st[i + 4][1] - y, st[i + 4][0] - x);
         let da = Math.abs(a2 - a1);
         if (da > Math.PI) da = 2 * Math.PI - da;
-        if (da > 1.7) { corners++; i += 6; }
+        if (da > 1.7) { if (!nearFill(x, y)) corners++; i += 6; }
       }
     }
     return { length, turn, cover: cells.size / inside, loops, corners, fills: isFill };

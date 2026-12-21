@@ -31,6 +31,8 @@ const gappy = [0, 1, 2].map((k) => dens(Array.from({ length: 41 }, (_, i) => { c
 const penis = dens([[.46, .6], [.46, .42], [.48, .38], [.52, .38], [.54, .42], [.54, .6]]);
 
 const MUST_PASS = {
+  'miś: wąsy-spirale i paszcza z zębami (iPad)': radek.spiralWhiskersToothyMouth.map((s) => dens(s)),
+  'miś: paszcza zamalowana gęsto (palcem)': [...radek.spiralWhiskersToothyMouth, ...radek.toothyMouthDense].map((s) => dens(s)),
   'Radek: korona M + śmieci z dotyku po boku (iPad)': radek.crownWithTouchTrash.map((s) => dens(s)),
   'Radek: obwódka pyska „U” do dołu konturu (tablet)': radek.muzzleU.map((s) => dens(s)),
   'Radek: otwarty kontur, zamalowane rumieńce, kropka, W (tablet)': radek.openEarsCheeksW.map((s) => dens(s)),

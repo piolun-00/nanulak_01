@@ -521,19 +521,23 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw-cta, .popup { display: none !important; }
 
   /* --- draw ----------------------------------------------------------------- */
+  /* Płótno to kwadrat przy górnej krawędzi pola rysowania; pod nim stoi
+     rząd akcji (--actions-space rezerwuje mu miejsce), wyrównany do krawędzi
+     płótna. --size liczymy w jednostkach kontenera .draw. */
   .draw {
     position: relative;
     display: flex;
     justify-content: center;
-    align-items: center;
+    align-items: flex-start;
     min-width: 0;
     min-height: 0;
     align-self: stretch;
     container-type: size;
   }
+  .draw > * { --actions-space: 48px; --size: min(100cqw, 100cqh - var(--actions-space)); }
   .draw__label {
     position: absolute;
-    left: 0;
+    left: calc((100cqw - var(--size)) / 2);
     top: 16px;
     white-space: nowrap;
     z-index: 1;
@@ -542,14 +546,14 @@ html:has(.popup[open]) { overflow: hidden; }
 
   .draw__canvas {
     flex: 0 0 auto;
-    width: min(100cqw, 100cqh);
-    height: min(100cqw, 100cqh);
+    width: var(--size);
+    height: var(--size);
   }
 
   .draw__confirmation {
     position: absolute;
-    left: 20px;
-    bottom: calc(var(--actions-bottom, 12px) + 36px); /* nad akcjami */
+    left: calc((100cqw - var(--size)) / 2 + 20px);
+    top: calc(var(--size) - 32px); /* w lewym dolnym rogu płótna, nad akcjami */
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
@@ -558,12 +562,12 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw[data-state="added"] .draw__confirmation,
   .draw[data-state="rejected"] .draw__confirmation { opacity: 1; transition: none; }
 
-  /* --actions-bottom ustawia JS: linia bazowa akcji = linia bazowa godzin otwarcia */
+  /* Akcje: tuż pod płótnem, od jego lewej do prawej krawędzi */
   .draw__actions {
     position: absolute;
-    left: 20px;
-    right: 20px;
-    bottom: var(--actions-bottom, 12px);
+    left: calc((100cqw - var(--size)) / 2);
+    width: var(--size);
+    top: calc(var(--size) + 16px);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -571,6 +575,11 @@ html:has(.popup[open]) { overflow: hidden; }
     z-index: 1;
   }
 }
+
+/* Podgląd granic pola rysowania do testów: dopisz #obrys (albo #debug)
+   do adresu. Czerwona przerywana = płótno, niebieska kropkowana = całe pole. */
+.show-frame .draw { outline: 1px dotted oklch(0.6 0.2 255); outline-offset: -1px; }
+.show-frame .draw__canvas { outline: 1px dashed oklch(0.62 0.22 25); outline-offset: -1px; }
 
 /* Tablet poziomo: rysowanie palcem, kontakty w kolumnie (węższa kolumna) */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
