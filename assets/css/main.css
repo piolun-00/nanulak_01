@@ -529,9 +529,11 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw-cta, .popup { display: none !important; }
 
   /* --- draw ----------------------------------------------------------------- */
-  /* Tytuł przy górnej krawędzi pola rysowania, rząd akcji przy dolnej, oba
-     na całą szerokość pola. Płótno (kwadrat) wyśrodkowane pomiędzy nimi;
-     --edge rezerwuje pas na tytuł i na akcje. */
+  /* Jak w Figmie (desktop 1608:129): płótno to kwadrat na całą wysokość pola,
+     wyśrodkowany; tytuł w lewym górnym rogu pola (16 px od góry), akcje przy
+     dolnej krawędzi (12 px), 20 px od boków. Gdy kolumna jest za wąska, żeby
+     akcje zmieściły się w rogach obok płótna (min. 100 px z boku), płótno maleje
+     i zostawia pasy na tytuł i akcje (--edge). */
   .draw {
     position: relative;
     display: flex;
@@ -542,11 +544,11 @@ html:has(.popup[open]) { overflow: hidden; }
     align-self: stretch;
     container-type: size;
   }
-  .draw > * { --edge: 36px; --size: min(100cqw, 100cqh - 2 * var(--edge)); }
+  .draw > * { --edge: 36px; --size: min(100cqw, 100cqh, max(100cqw - 200px, 100cqh - 2 * var(--edge))); }
   .draw__label {
     position: absolute;
     left: 0;
-    top: 0;
+    top: 16px;
     white-space: nowrap;
     z-index: 1;
   }
@@ -560,8 +562,8 @@ html:has(.popup[open]) { overflow: hidden; }
 
   .draw__confirmation {
     position: absolute;
-    left: 0;
-    bottom: 36px; /* nad akcjami */
+    left: 20px;
+    bottom: 48px; /* nad akcjami */
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
@@ -573,9 +575,9 @@ html:has(.popup[open]) { overflow: hidden; }
   /* Akcje: przy dolnej krawędzi pola, „Dodaj” do lewej, „Zacznij” do prawej */
   .draw__actions {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 20px;
+    right: 20px;
+    bottom: 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
