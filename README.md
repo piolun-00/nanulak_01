@@ -22,7 +22,10 @@ assets/js/main.js        status, rysowanie, strażnik rysunku, slider
 assets/img/bears/        16 misiów + buzia (SVG, odchudzone svgo)
 assets/img/marks/        odręczne podkreślenia na hover
 assets/img/icons/        status, kursor-ołówek
-assets/fonts/            tu trafiają licencjonowane webfonty (patrz niżej)
+assets/fonts/            licencjonowane webfonty (ignorowane przez git, patrz niżej)
+assets/js/guard-model.js model szkiców (warstwa 3 strażnika)
+assets/vendor/tfjs/      TensorFlow.js core + cpu + layers 4.22 (Apache-2.0)
+assets/models/doodlenet/ model DoodleNet (MIT)
 favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.webmanifest
 ```
 
@@ -44,7 +47,12 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
 3. **Strażnik kształtu** (`checkBear` w `main.js`). Biała lista zamiast czarnej:
    przechodzi tylko kontur, który obiega buzię, jest jedną warstwą, jest zwarty
    (uszy tak, długie wypustki nie) i ma rozsądną ilość tuszu (≤ 8 kresek).
-4. **Miękka odpowiedź.** Odrzucony rysunek dostaje „Ten miś chyba się nie zmieści,
+4. **Model szkiców w przeglądarce** (`assets/js/guard-model.js`, DoodleNet z ml5,
+   licencja MIT, 2,2 MB + TensorFlow.js ~0,85 MB). Ładuje się leniwie przy
+   pierwszej kresce, więc telefony go nie pobierają. Odrzuca, gdy sylwetka z dużą
+   pewnością wygląda jak podłużny przedmiot (lista w `SUSPICIOUS`). Gdy się nie
+   wczyta w 4 s, decyduje sama geometria.
+5. **Miękka odpowiedź.** Odrzucony rysunek dostaje „Ten miś chyba się nie zmieści,
    spróbuj jeszcze raz.” — bez podpowiedzi, który warunek nie przeszedł.
 
 ## Do zrobienia

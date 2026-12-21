@@ -11,14 +11,14 @@
   font-family: "ABC Areal";
   src: local("ABC Areal Variable"), local("ABCAreal-Variable");
   /* po wgraniu pliku: , url("../fonts/ABCArealVariable.woff2") format("woff2") */
-  font-weight: 100 900;
+  font-weight: 400 700;
   font-display: swap;
 }
 @font-face {
   font-family: "ABC Areal Mono";
   src: local("ABC Areal Mono Variable"), local("ABCArealMono-Variable");
   /* po wgraniu pliku: , url("../fonts/ABCArealMonoVariable.woff2") format("woff2") */
-  font-weight: 100 900;
+  font-weight: 400 700;
   font-display: swap;
 }
 

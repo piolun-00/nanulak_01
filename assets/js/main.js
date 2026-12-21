@@ -149,6 +149,7 @@
 
     canvasBox.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
+      loadModel();
       e.preventDefault();
       canvasBox.setPointerCapture(e.pointerId);
       const [x, y] = point(e);
@@ -197,7 +198,16 @@
         showMessage(verdict.message, "error");
         return;
       }
-      const src = await exportBear();
+      addBtn.disabled = true;
+      const out = await exportBear();
+      // Warstwa 3: model szkiców w przeglądarce (jeśli zdążył się wczytać)
+      const verdictModel = await modelCheck(out);
+      if (!verdictModel.ok) {
+        addBtn.disabled = false;
+        showMessage(SOFT_MESSAGE, "error");
+        return;
+      }
+      const src = out.toDataURL("image/png");
       const list = [src, ...loadSaved()];
       save(list);
       prependBear(src, true);
@@ -234,7 +244,7 @@
         render(c, EXPORT_SIZE);
         const f = EXPORT_SIZE * FACE_RATIO;
         const o = (EXPORT_SIZE - f) / 2;
-        const done = () => resolve(out.toDataURL("image/png"));
+        const done = () => resolve(out);
         if (face.complete && face.naturalWidth) { c.drawImage(face, o, o, f, f); done(); }
         else face.addEventListener("load", () => { c.drawImage(face, o, o, f, f); done(); }, { once: true });
       });
@@ -242,6 +252,31 @@
 
     new ResizeObserver(resize).observe(canvasBox);
     setState("empty");
+  }
+
+  /* --- Warstwa 3: model szkiców, ładowany leniwie ------------------------- */
+  const SOFT_MESSAGE = "Ten miś chyba się nie zmieści, spróbuj jeszcze raz.";
+  let modelScript = null;
+  function loadModel() {
+    if (!modelScript) {
+      modelScript = new Promise((resolve) => {
+        const s = document.createElement("script");
+        s.src = "assets/js/guard-model.js";
+        s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+    }
+    return modelScript;
+  }
+  // Model jest dodatkiem: gdy się nie wczyta albo nie zdąży, decyduje geometria.
+  async function modelCheck(canvasEl) {
+    try {
+      const timeout = new Promise((r) => setTimeout(() => r(null), 4000));
+      const model = await Promise.race([loadModel(), timeout]);
+      if (!model) return { ok: true, skipped: true };
+      return await Promise.race([model.check(canvasEl), timeout.then(() => ({ ok: true, skipped: true }))]);
+    } catch { return { ok: true, skipped: true }; }
   }
 
   /* --- 3. Strażnik rysunku -------------------------------------------------
@@ -261,7 +296,7 @@
     const reject = (message, reason) => ({ ok: false, message, reason });
     // Warstwa 4: miękka, jedna i ta sama odpowiedź. Nie mówimy, który warunek
     // nie przeszedł, żeby nie uczyć, jak obejść strażnika.
-    const SOFT = "Ten miś chyba się nie zmieści, spróbuj jeszcze raz.";
+    const SOFT = SOFT_MESSAGE;
     const CLOSE = "Obrysuj buzię dookoła, żeby miś miał głowę.";
 
     // a) tusz na buzi i tak jest niewidoczny (przycięty), więc go pomijamy
