@@ -40,7 +40,7 @@
   --text-xl: 40px;          /* info */
   --text-s: 14px;           /* mono: etykiety, akcje */
   --text-xs: 12px;          /* mono: stopka */
-  --tracking-xl: -0.013em;
+  --tracking-xl: -0.025em; /* Radek 21.12: ściślej (było -1,3%) */
   --tracking-xs: -0.01em;
 
   /* miś */
