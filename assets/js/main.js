@@ -616,6 +616,14 @@
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let items = [...list.children, ...ownBears];
     shuffle(items);
+    // Po losowaniu pierwsze misie są widoczne od razu: ładujemy je bez
+    // opóźnienia i z wysokim priorytetem (to element LCP), resztę leniwie.
+    items.forEach((li, i) => {
+      const img = li.querySelector("img");
+      if (!img) return;
+      img.loading = i < 4 ? "eager" : "lazy";
+      if (i < 2) img.fetchPriority = "high";
+    });
     let offset = 0, setWidth = 0, stride = 0;
     let dragging = false, startX = 0, startOffset = 0, moved = false;
     let resumeAt = 0, last = performance.now();
