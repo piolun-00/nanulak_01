@@ -42,8 +42,9 @@ favicon.ico, favicon-16/32.png, apple-touch-icon.png, icon-192/512.png, site.web
 
 1. **Brak bazy danych.** Narysowane misie zapisują się tylko w `localStorage`
    przeglądarki autora (max 12). Nikt inny ich nie zobaczy.
-2. **Ograniczenie formy.** Buzia jest stała, a rysunek jest przycinany do
-   pierścienia wokół niej — środka nie da się zamazać.
+2. **Ograniczenie formy.** Buzia jest stała i przezroczysta (kreska prześwituje
+   spod niej, jak w Figmie), ale rysunek z więcej niż drobnym zahaczeniem o buzię
+   jest odrzucany.
 3. **Strażnik kształtu** (`checkBear` w `main.js`). Biała lista zamiast czarnej:
    przechodzi tylko kontur, który obiega buzię, jest jedną warstwą, jest zwarty
    (uszy tak, długie wypustki nie) i ma rozsądną ilość tuszu (≤ 8 kresek).

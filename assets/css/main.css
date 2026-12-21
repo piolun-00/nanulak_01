@@ -152,9 +152,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   align-items: flex-start;
   isolation: isolate;
 }
-.info__contact-text { position: relative; }
+.info__contact-text { position: relative; z-index: 1; }
 .info__mark {
   position: absolute;
+  z-index: 0;              /* podkreślenie zawsze pod tekstem */
   max-width: none;
   pointer-events: none;
   opacity: 0;
@@ -162,7 +163,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .info__contact--email .info__mark {
   left: 0.183em; top: 0.098em; width: 7.243em; height: 0.903em;
   transform: scaleX(-1);
-  z-index: -1;
 }
 .info__contact--phone-1 .info__mark {
   left: 0.009em; top: -0.08em; width: 6.735em; height: 1.139em;
@@ -171,34 +171,44 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .info__contact--phone-2 .info__mark {
   left: 0.292em; top: 0.217em; width: 7.027em; height: 0.894em;
 }
+/* Animacja „rysowania ręką”: podkreślenie odsłania się od lewej do prawej,
+   jakby ktoś je właśnie kreślił; po zjechaniu kursorem szybko znika. */
+.info__mark,
+.draw__mark {
+  clip-path: inset(0 100% 0 0);
+  transition: opacity 180ms ease, clip-path 0s linear 180ms;
+}
+.info__contact--email .info__mark { clip-path: inset(0 0 0 100%); } /* odbita lustrzanie */
 @media (hover: hover) {
-  .info__contact:hover .info__mark { opacity: 1; }
+  .info__contact:hover .info__mark,
+  .draw__action:not(:disabled):hover .draw__mark {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transition: opacity 0s, clip-path 520ms cubic-bezier(.45, .05, .25, 1);
+  }
 }
 
 /* --- slider ----------------------------------------------------------------- */
 .slider {
   --bear: 270px;
   position: relative;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
+  touch-action: pan-y;      /* pion przewija stronę, poziom przeciąga taśmę */
+  user-select: none;
+  -webkit-user-select: none;
 }
-.slider::-webkit-scrollbar { display: none; }
 .slider:focus-visible { outline-offset: -2px; border-radius: 0; }
 
 .slider__track {
   display: flex;
   gap: var(--gap);
   width: max-content;
+  will-change: transform;
 }
 .slider__item {
   flex: 0 0 auto;
   width: var(--bear);
   height: var(--bear);
-  scroll-snap-align: start;
 }
 .slider__item img {
   width: 100%;
@@ -268,7 +278,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .slider {
     --bear: min(270px, calc(100vw - 2 * var(--gutter) - 56px));
     margin-top: 40px;
-    scroll-padding: 0 var(--gutter);
   }
   .slider__track { gap: 0; padding: 0 var(--gutter); }
 
@@ -282,15 +291,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
    Poziom: desktop i tablet poziomo — dwie kolumny + rysowanie
    ========================================================================== */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  /* Siatka na wysokość ekranu: slider i stopka mają stałą wysokość,
+     cała reszta (1fr) należy do rysowania. Płótno rośnie razem z oknem. */
   .placeholder {
     display: grid;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto;
-    align-content: space-between;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    row-gap: clamp(32px, 6svh, 64px);
     padding: 32px 0 12px;
     height: 100vh;
     height: 100svh;
-    min-height: 620px;
+    min-height: 640px;
   }
   .notice { display: none; }
 
@@ -298,55 +309,66 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     order: 0;
     margin: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--gap);
+    min-height: 0;
   }
 
   .slider {
     --bear: 166px;
     order: 0;
     margin: 0;
-    scroll-snap-type: none;
     cursor: grab;
   }
   .slider.is-dragging { cursor: grabbing; }
-  .slider__item { scroll-snap-align: none; }
 
   .footer {
     order: 0;
     margin: 0;
     padding: 0 var(--gutter);
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--gap);
     align-items: baseline;
   }
   .footer__notice { display: block; }
   .footer__meta { align-items: baseline; }
 
+  /* --- info: tekst w wartościach względnych ----------------------------------
+     40 px przy 1440×810 i 1194×834. Rośnie z wysokością okna (jak płótno),
+     a szerokość kolumny pilnuje, żeby nic się nie łamało. */
+  .info {
+    --text-xl: min(4.9svh, 5.7cqw);
+    gap: 0;
+  }
+  .info > * + * { margin-top: calc(var(--text-xl) * 0.8); }
+  .info__contacts { flex-direction: row; gap: calc(var(--text-xl) * 0.3); }
+
   /* --- draw ----------------------------------------------------------------- */
   .draw {
-    --canvas: clamp(300px, calc(100svh - 368px), 442px);
     position: relative;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
-    height: var(--canvas);
+    align-items: center;
     min-width: 0;
+    min-height: 0;
+    height: 100%;
+    container-type: size;
   }
   .draw__label {
     position: absolute;
     left: 0;
     top: 16px;
     white-space: nowrap;
+    z-index: 1;
   }
   .draw__label-text--touch { display: none; }
 
   .draw__canvas {
     position: relative;
     flex: 0 0 auto;
-    width: var(--canvas);
-    height: var(--canvas);
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
     overflow: hidden;
     touch-action: none;
     cursor: url("../img/icons/cursor-pencil.svg") 4 17, crosshair;
@@ -357,7 +379,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     width: 100%;
     height: 100%;
   }
-  /* buzia zawsze 38,55% boku — tak samo jak 64/166 w komponencie bear */
+  /* buzia zawsze 38,55% boku, tak samo jak 64/166 w komponencie bear.
+     Tło buzi jest przezroczyste: kreska prześwituje spod niej. */
   .draw__face {
     position: absolute;
     left: 50%;
@@ -377,6 +400,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
+    z-index: 1;
   }
   .draw[data-state="added"] .draw__confirmation,
   .draw[data-state="rejected"] .draw__confirmation { opacity: 1; }
@@ -389,12 +413,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
+    z-index: 1;
   }
 }
 
-/* Tablet poziomo: rysowanie palcem, większe płótno, kontakty w kolumnie */
+/* Tablet poziomo: rysowanie palcem, kontakty w kolumnie (węższa kolumna) */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (pointer: coarse) {
-  .draw { --canvas: clamp(300px, calc(100svh - 348px), 486px); }
+  .info { --text-xl: min(4.9svh, 6.9cqw); }
+  .info__contacts { flex-direction: column; gap: calc(var(--text-xl) * 0.3); }
   .draw__label-text--mouse { display: none; }
   .draw__label-text--touch { display: inline; }
   .draw__canvas { cursor: auto; }
@@ -413,17 +439,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .draw__action-icon { flex: 0 0 auto; width: 20px; height: 20px; }
 .draw__action:disabled { color: var(--color-ink-disabled); cursor: default; }
 
+.draw__action-icon, .draw__action-text { position: relative; z-index: 1; }
 .draw__mark {
   position: absolute;
+  z-index: 0;
   max-width: none;
   pointer-events: none;
   opacity: 0;
 }
 .draw__action--reset .draw__mark { left: 7.1px; top: 17.2px; width: 144.5px; height: 6.1px; }
 .draw__action--add .draw__mark { left: 3px; top: 15.6px; width: 151.2px; height: 7.2px; }
-@media (hover: hover) {
-  .draw__action:not(:disabled):hover .draw__mark { opacity: 1; }
-}
+
 
 /* --- Ruch ------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {

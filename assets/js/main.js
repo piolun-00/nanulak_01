@@ -4,7 +4,7 @@
    2. Rysowanie misia (desktop myszą, tablet poziomo palcem)
    3. Strażnik rysunku: odrzuca to, co nie jest konturem misia
    4. Zapis własnych misiów tylko w pamięci przeglądarki (localStorage)
-   5. Slider: przeciąganie myszą na desktopie
+   5. Slider: sam się przesuwa, w pętli, w losowej kolejności; da się go przeciągnąć
    ========================================================================== */
 (() => {
   "use strict";
@@ -52,20 +52,20 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, MAX_SAVED))); return true; }
     catch { return false; }
   }
-  function prependBear(src, animate) {
+  function makeBear(src, own) {
     const li = document.createElement("li");
-    li.className = "slider__item bear bear--own" + (animate ? " slider__item--new" : "");
+    li.className = "slider__item bear" + (own ? " bear--own" : "");
     const img = document.createElement("img");
     img.src = src;
-    img.alt = "Twój Nanulak";
+    img.alt = own ? "Twój Nanulak" : "";
     img.width = 166;
     img.height = 166;
     img.draggable = false;
     li.appendChild(img);
-    track.prepend(li);
+    return li;
   }
   // Własne misie widzi tylko osoba, która je narysowała (ta przeglądarka)
-  loadSaved().slice().reverse().forEach((src) => prependBear(src, false));
+  const ownBears = loadSaved().map((src) => makeBear(src, true));
 
   /* --- 2. Rysowanie ------------------------------------------------------- */
   const draw = document.querySelector(".draw");
@@ -101,40 +101,82 @@
       render(ctx, size);
     }
 
-    // Pędzel: grubość zależy od prędkości ruchu, jak kontury misiów
+    /* Pędzel z teksturą „suchego pędzla”, jak kontury misiów w Figmie:
+       kreska to wiązka 14 włosków. Środek kryje zawsze, brzegi rwą się
+       w smugi (szum 1D), krawędzie lekko falują, a koniec kreski wysycha.
+       Szum jest deterministyczny (ziarno kreski), więc rysunek wygląda
+       tak samo po zmianie rozmiaru okna i w eksporcie do slidera. */
+    const BRISTLES = 14;
     function render(c, s, list = strokes) {
       c.clearRect(0, 0, s, s);
-      c.save();
-      // Warstwa 1 (forma): rysunek żyje tylko w pierścieniu wokół buzi,
-      // środka nie da się zamazać ani dopisać na nim czegokolwiek.
-      c.beginPath();
-      c.rect(0, 0, s, s);
-      c.arc(s / 2, s / 2, (s * FACE_RATIO) / 2 * 0.92, 0, Math.PI * 2);
-      c.clip("evenodd");
-      c.lineCap = "round";
+      c.lineCap = "butt";
       c.lineJoin = "round";
       c.strokeStyle = color;
       c.fillStyle = color;
-      const base = s * 0.0165; // ≈ 7,3 px przy 442 px
-      for (const st of list) {
-        const pts = st.points;
-        if (pts.length === 1) {
-          c.beginPath();
-          c.arc(pts[0][0] * s, pts[0][1] * s, base / 2, 0, Math.PI * 2);
-          c.fill();
-          continue;
-        }
-        for (let i = 1; i < pts.length; i++) {
-          const [x0, y0, w0] = pts[i - 1];
-          const [x1, y1, w1] = pts[i];
-          c.lineWidth = base * ((w0 + w1) / 2);
-          c.beginPath();
-          c.moveTo(x0 * s, y0 * s);
-          c.lineTo(x1 * s, y1 * s);
-          c.stroke();
-        }
+      for (const st of list) brushStroke(c, s, st);
+    }
+
+    function brushStroke(c, s, st) {
+      const pts = st.points;
+      const W = s * 0.019; // szerokość pędzla ≈ 8,4 px przy 442 px
+      const seed = st.seed;
+      const n = pts.length;
+      if (n === 1) {
+        c.beginPath();
+        c.arc(pts[0][0] * s, pts[0][1] * s, W / 2, 0, Math.PI * 2);
+        c.fill();
+        return;
       }
-      c.restore();
+      // długość łuku i normalne (z wygładzonej stycznej)
+      const X = new Float32Array(n), Y = new Float32Array(n), L = new Float32Array(n);
+      const NX = new Float32Array(n), NY = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        X[i] = pts[i][0] * s; Y[i] = pts[i][1] * s;
+        if (i) L[i] = L[i - 1] + Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]);
+      }
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+        const tx = X[b] - X[a], ty = Y[b] - Y[a];
+        const len = Math.hypot(tx, ty) || 1;
+        NX[i] = -ty / len; NY[i] = tx / len;
+      }
+      const total = L[n - 1];
+      const tail = W * 3.5;
+
+      for (let k = 0; k < BRISTLES; k++) {
+        const t = (k / (BRISTLES - 1)) * 2 - 1;          // −1 … 1 w poprzek pędzla
+        const edge = Math.abs(t);
+        // środek kryje, brzegi się rwą, a kilka włosków w środku robi
+        // jasne smugi wzdłuż kreski (jak suchy pędzel w konturach misiów)
+        let base = -1;
+        if (edge > 0.72) base = 0.32 + (edge - 0.72) * 1.3;
+        else if (hash(seed * 17 + k) < 0.28) base = 0.5;
+        c.lineWidth = (W / BRISTLES) * 1.7 * (0.8 + 0.4 * hash(seed * 31 + k));
+        c.beginPath();
+        let pen = false;
+        for (let i = 0; i < n; i++) {
+          const wf = pts[i][2];
+          const wobble = edge > 0.6 ? (noise1(seed + k * 13, L[i] / (W * 1.2)) - 0.5) * W * 0.12 : 0;
+          const off = t * (W / 2) * wf + wobble;
+          const x = X[i] + NX[i] * off, y = Y[i] + NY[i] * off;
+          let thr = base;
+          if (st.done && total - L[i] < tail) thr = Math.max(thr, -0.3 + (1 - (total - L[i]) / tail) * (0.6 + edge * 0.5));
+          const on = noise1(seed * 7 + k * 31 + 5, L[i] / (W * (edge > 0.72 ? 0.9 : 2.6))) > thr;
+          if (on) { if (pen) c.lineTo(x, y); else { c.moveTo(x, y); pen = true; } }
+          else pen = false;
+        }
+        c.stroke();
+      }
+    }
+
+    function hash(v) {
+      let h = Math.imul((v | 0) ^ 0x9e3779b9, 0x85ebca6b);
+      h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+    }
+    function noise1(seed, x) {
+      const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+      return hash(seed * 1013 + i) * (1 - u) + hash(seed * 1013 + i + 1) * u;
     }
 
     function point(e) {
@@ -153,7 +195,7 @@
       e.preventDefault();
       canvasBox.setPointerCapture(e.pointerId);
       const [x, y] = point(e);
-      current = { points: [[x, y, 1]], t: performance.now() };
+      current = { points: [[x, y, 1]], t: performance.now(), seed: (Math.random() * 1e6) | 0, done: false };
       strokes.push(current);
       hideMessage();
       setState("drawing");
@@ -178,7 +220,12 @@
       render(ctx, size);
     });
 
-    const end = () => { current = null; };
+    const end = () => {
+      if (!current) return;
+      current.done = true; // dopiero teraz wiadomo, gdzie kreska wysycha
+      current = null;
+      render(ctx, size);
+    };
     canvasBox.addEventListener("pointerup", end);
     canvasBox.addEventListener("pointercancel", end);
     canvasBox.addEventListener("lostpointercapture", end);
@@ -210,8 +257,7 @@
       const src = out.toDataURL("image/png");
       const list = [src, ...loadSaved()];
       save(list);
-      prependBear(src, true);
-      slider.scrollTo({ left: 0, behavior: "smooth" });
+      marquee?.add(makeBear(src, true));
 
       strokes = [];
       color = pickColor(color);
@@ -299,8 +345,11 @@
     const SOFT = SOFT_MESSAGE;
     const CLOSE = "Obrysuj buzię dookoła, żeby miś miał głowę.";
 
-    // a) tusz na buzi i tak jest niewidoczny (przycięty), więc go pomijamy
+    // a) buzia jest przezroczysta i kreska prześwituje spod niej, ale rysować
+    //    po buzi nie wolno: dopuszczamy tylko drobne zahaczenia
     const pts = all.filter(([x, y]) => Math.hypot(x - C, y - C) >= FACE_R * 0.92);
+    const onFace = all.length - pts.length;
+    if (onFace > 12 && onFace / all.length > 0.05) return reject(SOFT, "on-face");
     if (pts.length < 40) return reject(CLOSE, "too-short");
     if (list.length > 8) return reject(SOFT, "too-many-strokes");
 
@@ -367,31 +416,119 @@
   // Do testów: window.__nanulakCheck(strokes)
   window.__nanulakCheck = checkBear;
 
-  /* --- 5. Slider: przeciąganie myszą -------------------------------------- */
-  if (slider) {
-    let startX = 0, startScroll = 0, dragging = false, moved = false;
-    slider.addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
+  /* --- 5. Slider ---------------------------------------------------------
+     Taśma misiów jedzie sama w pętli. Kolejność losujemy przy każdym wejściu
+     (razem z własnymi misiami). Pętla bez szwu: za oryginalnym zestawem stoi
+     jego kopia (aria-hidden), a przesunięcie liczymy modulo szerokość zestawu.
+     Myszą i palcem można taśmę przeciągnąć, strzałkami przewinąć o misia.
+     Przy prefers-reduced-motion taśma stoi. */
+  const marquee = slider && track ? createMarquee(slider, track) : null;
+
+  function createMarquee(root, list) {
+    const SPEED = 26; // px/s
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let items = [...list.children, ...ownBears];
+    shuffle(items);
+    let offset = 0, setWidth = 0, stride = 0;
+    let dragging = false, startX = 0, startOffset = 0, moved = false;
+    let hover = false, resumeAt = 0, last = performance.now();
+
+    function shuffle(a) {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+    }
+    function build() {
+      list.textContent = "";
+      items.forEach((li) => list.appendChild(li));
+      items.forEach((li) => {
+        const clone = li.cloneNode(true);
+        clone.setAttribute("aria-hidden", "true");
+        clone.classList.remove("slider__item--new");
+        clone.querySelector("img").alt = "";
+        list.appendChild(clone);
+      });
+      measure();
+    }
+    function measure() {
+      const first = list.children[0];
+      const firstClone = list.children[items.length];
+      if (!first || !firstClone) return;
+      setWidth = firstClone.offsetLeft - first.offsetLeft;
+      stride = setWidth / items.length;
+      apply();
+    }
+    function apply() {
+      if (setWidth > 0) offset = ((offset % setWidth) + setWidth) % setWidth;
+      list.style.transform = `translate3d(${-offset}px, 0, 0)`;
+    }
+    function tick(now) {
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      if (!dragging && !hover && !reduced.matches && now >= resumeAt) {
+        offset += SPEED * dt;
+        apply();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    root.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       dragging = true; moved = false;
-      startX = e.clientX; startScroll = slider.scrollLeft;
+      startX = e.clientX; startOffset = offset;
+      root.classList.add("is-dragging");
     });
     window.addEventListener("pointermove", (e) => {
       if (!dragging) return;
       const dx = e.clientX - startX;
-      if (Math.abs(dx) > 3) { moved = true; slider.classList.add("is-dragging"); }
-      slider.scrollLeft = startScroll - dx;
+      if (Math.abs(dx) > 3) moved = true;
+      offset = startOffset - dx;
+      apply();
     });
-    window.addEventListener("pointerup", () => { dragging = false; slider.classList.remove("is-dragging"); });
-    slider.addEventListener("click", (e) => { if (moved) e.preventDefault(); }, true);
-    // pionowe kółko myszy przewija slider w poziomie
-    slider.addEventListener("wheel", (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      const max = slider.scrollWidth - slider.clientWidth;
-      if (max <= 0) return;
-      const next = slider.scrollLeft + e.deltaY;
-      if ((next <= 0 && slider.scrollLeft <= 0) || (next >= max && slider.scrollLeft >= max)) return;
+    const release = () => {
+      if (!dragging) return;
+      dragging = false;
+      resumeAt = performance.now() + 1500;
+      root.classList.remove("is-dragging");
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    root.addEventListener("click", (e) => { if (moved) e.preventDefault(); }, true);
+    root.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover = true; });
+    root.addEventListener("pointerleave", () => { hover = false; });
+    root.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       e.preventDefault();
-      slider.scrollLeft = next;
+      offset += (e.key === "ArrowRight" ? 1 : -1) * stride;
+      resumeAt = performance.now() + 3000;
+      apply();
+    });
+    root.addEventListener("wheel", (e) => {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+      if (!d) return;
+      e.preventDefault();
+      offset += d;
+      resumeAt = performance.now() + 1500;
+      apply();
     }, { passive: false });
+    new ResizeObserver(measure).observe(root);
+    window.addEventListener("load", measure);
+
+    build();
+    requestAnimationFrame(tick);
+
+    return {
+      // Nowy miś staje na lewej krawędzi taśmy, żeby autor od razu go zobaczył
+      add(li) {
+        li.classList.add("slider__item--new");
+        const at = stride ? Math.ceil(offset / stride) % items.length : 0;
+        items.splice(at, 0, li);
+        build();
+        offset = at * stride;
+        resumeAt = performance.now() + 2500;
+        apply();
+      },
+    };
   }
 })();
