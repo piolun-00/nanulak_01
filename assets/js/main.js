@@ -363,11 +363,9 @@
         out.width = out.height = EXPORT_SIZE;
         const c = out.getContext("2d");
         render(c, EXPORT_SIZE);
-        const f = EXPORT_SIZE * FACE_RATIO;
-        const o = (EXPORT_SIZE - f) / 2;
-        const done = () => resolve(out);
-        if (face.complete && face.naturalWidth) { c.drawImage(face, o, o, f, f); done(); }
-        else face.addEventListener("load", () => { c.drawImage(face, o, o, f, f); done(); }, { once: true });
+        // Buzia NIE jest wpalana w obrazek: slider nakłada ją sam (.bear--own::after),
+        // żeby w ciemnym motywie mogła być biała.
+        resolve(out);
       });
     }
 

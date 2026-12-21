@@ -33,7 +33,6 @@
   --color-ink-muted: oklch(0.85 0 0);
   --color-ink-disabled: oklch(0.72 0 0);
   --color-line: oklch(0.92 0 0);         /* #e6e6e6, ramka płótna w popupie */
-  --color-face: transparent;             /* pole pod buzią misia (tylko w ciemnym) */
 
   --font-sans: "ABC Areal", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
   --font-mono: "ABC Areal Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -54,8 +53,8 @@
 }
 
 /* --- Motyw ciemny --------------------------------------------------------- */
-/* Kolory kresek bez zmian. Buzie zostają czarne, więc stoją na kremowym polu,
-   które leży POD kreskami (kreska dalej prześwituje spod buzi). */
+/* Kolory kresek bez zmian, buzie misiów białe (Radek 21.12: „biały pyszczek”).
+   Misie z Figmy mają warianty *-dark.svg podmieniane przez <picture>. */
 @media (prefers-color-scheme: dark) {
   :root {
     --color-ink: oklch(0.95 0 0);
@@ -63,15 +62,6 @@
     --color-ink-muted: oklch(0.42 0 0);
     --color-ink-disabled: oklch(0.52 0 0);
     --color-line: oklch(0.30 0 0);
-    --color-face: oklch(0.95 0.018 85);
-  }
-  .slider__item img {
-    background: radial-gradient(closest-side, var(--color-face) 97%, transparent)
-      center 52% / 44% 44% no-repeat;
-  }
-  .draw__canvas {
-    background: radial-gradient(closest-side, var(--color-face) 97%, transparent)
-      center / 44% 44% no-repeat;
   }
 }
 
@@ -263,6 +253,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* <picture> nie tworzy własnego pudełka: liczy się tylko <img> w środku */
+.bear picture, .draw picture { display: contents; }
+/* Własne misie zapisują się bez buzi; buzia jest nakładana tutaj, więc w
+   ciemnym motywie może być biała (starsze zapisy mają czarną pod spodem). */
+.bear--own { position: relative; }
+.bear--own::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../img/bears/bear-face.svg") center / 38.554% no-repeat;
+  pointer-events: none;
 }
 .slider__item--new img { animation: bear-in 600ms cubic-bezier(.2, .8, .2, 1.2) both; }
 @keyframes bear-in {
@@ -745,4 +747,5 @@ html:has(.popup[open]) { overflow: hidden; }
 @media (prefers-color-scheme: dark) {
   /* przyciemnienie pod oknem popupu na tablecie: ciemniejsze od strony */
   .popup::backdrop { background: oklch(0.08 0 0); }
+  .bear--own::after { background-image: url("../img/bears/bear-face-dark.svg"); }
 }
