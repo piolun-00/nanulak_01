@@ -243,16 +243,24 @@
       addBtn.disabled = strokes.length === 0;
     }
 
-    let activePointer = null;
+    let activePointer = null, lastActivity = 0;
     canvasBox.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
-      // Odrzucanie dłoni: rysuje tylko jeden palec naraz, a duże pole styku
-      // (wnętrze dłoni, kostki) nie rysuje wcale.
-      if (activePointer !== null && activePointer !== e.pointerId) return;
-      if (e.pointerType === "touch" && (e.width > 44 || e.height > 44)) return;
+      // Odrzucanie dłoni: rysuje jeden palec naraz, a tylko naprawdę duże pole
+      // styku (wnętrze dłoni) nie rysuje. iPad podaje dla płasko przyłożonego
+      // palca nawet 50–80 px, więc próg jest wysoki (wcześniej 44 px odrzucało
+      // zwykły palec). Jeśli poprzedni palec „zawisł” (system zgubił jego
+      // koniec, a od 250 ms nic nie rysuje), nowy dotyk go przejmuje.
+      if (activePointer !== null && activePointer !== e.pointerId) {
+        if (performance.now() - lastActivity < 250) return;
+        if (current) current.done = true;
+        current = null;
+      }
+      if (e.pointerType === "touch" && (e.width > 120 || e.height > 120)) return;
       activePointer = e.pointerId;
+      lastActivity = performance.now();
       e.preventDefault();
-      canvasBox.setPointerCapture(e.pointerId);
+      try { canvasBox.setPointerCapture(e.pointerId); } catch {}
       const [x, y] = point(e);
       current = { points: [[x, y, 1]], t: performance.now(), seed: (Math.random() * 1e6) | 0, done: false };
       strokes.push(current);
@@ -263,6 +271,7 @@
 
     canvasBox.addEventListener("pointermove", (e) => {
       if (!current || e.pointerId !== activePointer) return;
+      lastActivity = performance.now();
       const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of events) {
         const [x, y] = point(ev);
@@ -291,6 +300,7 @@
     for (const type of ["contextmenu", "selectstart", "dragstart"]) draw.addEventListener(type, (e) => e.preventDefault());
     canvasBox.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
     canvasBox.addEventListener("pointerup", end);
+    window.addEventListener("pointerup", end); // koniec poza płótnem, gdy przechwycenie zawiodło
     canvasBox.addEventListener("pointercancel", end);
     canvasBox.addEventListener("lostpointercapture", end);
 
