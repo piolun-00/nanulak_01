@@ -1,0 +1,9 @@
+/* TEAM */
+Pomysł, projekt i wdrożenie: Maja Bielawska oraz Radosław Prośniak
+Studio: Blürbstudio
+Rok: 2026
+
+/* SITE */
+Język: polski
+Standardy: HTML5, CSS3, JavaScript (bez bibliotek)
+Fonty: ABC Areal, ABC Areal Mono (Dinamo)

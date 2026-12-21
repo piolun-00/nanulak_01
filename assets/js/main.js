@@ -1,3 +1,4 @@
+/* Nanulak — Pomysł, projekt i wdrożenie: Maja Bielawska oraz Radosław Prośniak [2026 Blürbstudio] */
 /* ==========================================================================
    Nanulak — zaślepka
    1. Status otwarte/zamknięte (pon.–pt. 7:00–17:30, czas Warszawy, bez świąt)
