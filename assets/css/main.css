@@ -365,7 +365,21 @@ html:has(.popup[open]) { overflow: hidden; }
   z-index: 2;
   padding: 8px 12px;
   background: var(--color-paper);
+  isolation: isolate;
 }
+/* pomarańczowa odręczna plama pod „Zamknij” (Figma popup__close 1631:1086) */
+.popup__close-mark {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(50% + 0.5px);
+  width: 98.7px;
+  height: 28px;
+  max-width: none;
+  transform: translate(-50%, -50%) translateX(-1.06px);
+  pointer-events: none;
+}
+.popup__close .draw__action-icon, .popup__close .draw__action-text { position: relative; z-index: 1; }
 
 .popup__modal {
   width: min(640px, calc(100% - 2 * var(--gutter)));
@@ -520,7 +534,7 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw__confirmation {
     position: absolute;
     left: 20px;
-    bottom: 48px; /* nad akcjami */
+    bottom: calc(var(--actions-bottom, 12px) + 36px); /* nad akcjami */
     white-space: nowrap;
     opacity: 0;
     transition: opacity 200ms ease;
@@ -529,11 +543,12 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw[data-state="added"] .draw__confirmation,
   .draw[data-state="rejected"] .draw__confirmation { opacity: 1; transition: none; }
 
+  /* --actions-bottom ustawia JS: linia bazowa akcji = linia bazowa godzin otwarcia */
   .draw__actions {
     position: absolute;
     left: 20px;
     right: 20px;
-    bottom: 12px;
+    bottom: var(--actions-bottom, 12px);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -549,8 +564,6 @@ html:has(.popup[open]) { overflow: hidden; }
   .draw__label-text--mouse { display: none; }
   .draw__label-text--touch { display: inline; }
   .draw__canvas { cursor: auto; }
-  .draw__actions { bottom: 2px; }
-  .draw__confirmation { bottom: 38px; }
 }
 
 /* --- draw__action ------------------------------------------------------------ */

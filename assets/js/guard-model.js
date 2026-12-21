@@ -31,7 +31,7 @@
     "wine_bottle", "peanut", "squiggle", "zigzag", "line", "snake",
     "underwear", "bandage", "eyeglasses",
   ]);
-  const THRESHOLD = 0.45; // pewność top-1, od której odrzucamy
+  const THRESHOLD = 0.75; // pewność top-1, od której odrzucamy (tylko wysoka pewność)
 
   let ready = null;
   let labels = [];

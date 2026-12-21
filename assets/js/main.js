@@ -298,8 +298,12 @@
     addBtn.addEventListener("click", async () => {
       if (!strokes.length) return;
       const verdict = checkBear(strokes);
+      // Diagnoza fałszywych alarmów: dopisz #debug do adresu, a komunikat
+      // pokaże regułę; rysunek jest w window.__nanulakLast (do testów).
+      window.__nanulakLast = JSON.parse(JSON.stringify(strokes));
       if (!verdict.ok) {
-        showMessage(verdict.message, "error");
+        console.info("[strażnik]", verdict.reason);
+        showMessage(verdict.message + (location.hash.includes("debug") ? ` [${verdict.reason}]` : ""), "error");
         return;
       }
       addBtn.disabled = true;
@@ -308,7 +312,8 @@
       const verdictModel = await modelCheck(out);
       if (!verdictModel.ok) {
         addBtn.disabled = false;
-        showMessage(SOFT_MESSAGE, "error");
+        console.info("[strażnik] model", verdictModel.top);
+        showMessage(SOFT_MESSAGE + (location.hash.includes("debug") ? " [model]" : ""), "error");
         return;
       }
       const src = out.toDataURL("image/png");
@@ -434,6 +439,41 @@
     reflowTimer = setTimeout(() => root.classList.remove("is-reflowing"), 900);
   }));
 
+  /* --- 2e. Akcje pola rysowania na linii bazowej godzin otwarcia ---------- */
+  // Na poziomie „Dodaj do reszty” i „Zacznij od nowa” stoją na tej samej linii
+  // bazowej co „pon.–pt. 7:00–17:30”. Linię bazową mierzymy zerowym elementem
+  // wstawionym w tekst (jego górna krawędź leży dokładnie na linii bazowej).
+  const hours = document.querySelector(".info__hours");
+  const actions = draw?.querySelector(".draw__actions");
+  if (hours && actions && draw) {
+    const probe = () => {
+      const el = document.createElement("span");
+      el.setAttribute("aria-hidden", "true");
+      el.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+      return el;
+    };
+    const pH = probe(), pA = probe();
+    hours.appendChild(pH);
+    actions.querySelector(".draw__action-text").appendChild(pA);
+    const align = () => {
+      if (!landscape.matches || popup?.open) { draw.style.removeProperty("--actions-bottom"); return; }
+      draw.style.removeProperty("--actions-bottom");
+      const delta = pH.getBoundingClientRect().top - pA.getBoundingClientRect().top;
+      const base = parseFloat(getComputedStyle(actions).bottom) || 0;
+      // może wyjść poniżej sekcji rysowania (wtedy wchodzi w odstęp nad sliderem)
+      draw.style.setProperty("--actions-bottom", `${base - delta}px`);
+    };
+    new ResizeObserver(align).observe(draw);
+    new ResizeObserver(align).observe(hours.parentElement);
+    landscape.addEventListener("change", align);
+    document.fonts?.ready.then(align);
+    window.addEventListener("load", align);
+    window.addEventListener("resize", align);
+    // rozmiar tekstu płynie przy zmianie układu: wyrównaj po przejściu
+    document.addEventListener("transitionend", (e) => { if (e.propertyName === "font-size") align(); });
+    align();
+  }
+
   /* --- 2c. Hover: długość ścieżek podkreśleń do animacji rysowania ---------- */
   document.querySelectorAll(".mark__trace").forEach((path) => {
     path.style.setProperty("--len", `${Math.ceil(path.getTotalLength() + 2)}px`);
@@ -446,7 +486,7 @@
     if (!modelScript) {
       modelScript = new Promise((resolve) => {
         const s = document.createElement("script");
-        s.src = "assets/js/guard-model.js?v=202612211104";
+        s.src = "assets/js/guard-model.js?v=202612211114";
         s.onload = () => resolve(window.NanulakModel?.load().then(() => window.NanulakModel).catch(() => null));
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -473,6 +513,9 @@
      geometrycznie jest konturem misia, czyli jedną, w miarę zwartą linię
      wokół buzi. Napisy, osobne kształty obok buzi, długie wypustki i
      bazgranie po buzi nie spełniają tych warunków i są odrzucane. */
+  // Filozofia (decyzja Radka, 21.12): domyślnie PRZEPUSZCZAJ, odrzucaj tylko
+  // przy wysokiej pewności. Zamalowania, kwiatki, rumieńce, uszy w środku to
+  // normalne detale. Progi są ustawione z zapasem; testy: tests/guard.test.js.
   function checkBear(list) {
     const C = 0.5;
     const FACE_R = FACE_RATIO / 2;      // ≈ 0,193
@@ -494,23 +537,26 @@
     //    – „zygzak”: dużo zakrętów na krótkim odcinku (pismo, bazgroły).
     const face = faceInk(list, C, FACE_R * 0.92);
     const faceCirc = 2 * Math.PI * FACE_R;
-    if (face.length > faceCirc * 2.2) return reject(SOFT, "face-ink");
-    if (face.cover > 0.4) return reject(SOFT, "face-cover");
-    if (face.length > faceCirc * 0.3 && face.turn / face.length > 9 / FACE_R) return reject(SOFT, "face-scribble");
+    if (face.length > faceCirc * 3.5) return reject(SOFT, "face-ink");
+    if (face.cover > 0.55) return reject(SOFT, "face-cover");
+    //      Zygzak liczymy tylko w środku buzi (nos, pysk): zamalowane rumieńce
+    //      przy brzegu buzi to detal, a bazgranie zasłania środek.
+    const core = faceInk(list, C, FACE_R * 0.55);
+    if (core.length > 2 * Math.PI * FACE_R * 0.55 * 1.2 && core.turn / core.length > 9 / FACE_R) return reject(SOFT, "face-scribble");
     //    – zamknięty (lub prawie zamknięty, „U”) kształt na buzi większy niż
     //      rumieniec: brwi i obwódka pyska to otwarte łuki, kontury rzeczy nie
     //      (wyjątek: obwódka pyska dookoła nosa, jak w misiu 14 z Figmy)
     const NOSE = [0.501, 0.519];
-    if (face.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "face-shape");
+    if (face.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && l.compact > 0.03 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "face-shape");
     //    – ostre narożniki (litery, cyfry, gwiazdki); detale misia są łagodne
-    if (face.corners >= 5) return reject(SOFT, "face-writing");
+    if (face.corners >= 8) return reject(SOFT, "face-writing");
     // Bez obrysu głowy: Radek dopuszcza misie z samymi detalami twarzy
     // (brwi, rumieńce, kły, zygzaki pod pyskiem). Wtedy wszystko musi leżeć
     // blisko buzi, a reguły „nie bazgrać / nie pisać / bez kształtów” działają
     // na całym tym obszarze.
     if (!enclosesFace(all, C, FACE_R)) return detailsOnly();
     if (pts.length < 40) return reject(CLOSE, "too-short");
-    if (list.length > 14) return reject(SOFT, "too-many-strokes");
+    if (list.length > 60) return reject(SOFT, "too-many-strokes");
 
     // b) linia musi obiegać buzię dookoła
     const bins = Array.from({ length: BINS }, () => []);
@@ -537,7 +583,7 @@
       if (layers >= 3) multi++;
       outer.push(b[b.length - 1]);
     }
-    if (multi / covered > 0.2) return reject(SOFT, "multi-layer");
+    if (multi / covered > 0.45) return reject(SOFT, "multi-layer");
 
     // d) zwarta sylwetka: uszy są OK, długie wypustki już nie
     const sorted = outer.slice().sort((p, q) => p - q);
@@ -553,21 +599,33 @@
 
     // e) rozsądna ilość „tuszu”: max ok. 3 obwody głowy
     const ink = totalLength(list);
-    if (ink > 2 * Math.PI * median * 3.2) return reject(SOFT, "too-much-ink");
+    if (ink > 2 * Math.PI * median * 16) return reject(SOFT, "too-much-ink");
 
     return { ok: true };
 
     function detailsOnly() {
       const R2 = FACE_R * 1.55;
-      if (all.some(([x, y]) => Math.hypot(x - C, y - C) > R2)) return reject(CLOSE, "not-closed");
-      if (list.length > 14) return reject(SOFT, "too-many-strokes");
+      // Otwarty kontur (np. same uszy i czubek głowy) też jest OK, ale tusz
+      // musi trzymać się okolic głowy: daleko od buzi może być najwyżej kropka.
+      const far = all.filter(([x, y]) => Math.hypot(x - C, y - C) > 0.48).length;
+      if (far > all.length * 0.05) return reject(CLOSE, "not-closed");
+      if (list.length > 40) return reject(SOFT, "too-many-strokes");
       const d = faceInk(list, C, R2);
       if (d.length < faceCirc * 0.25) return reject(CLOSE, "too-short");
       if (d.length > faceCirc * 3) return reject(SOFT, "details-ink");
       if (d.cover > 0.4) return reject(SOFT, "details-cover");
-      if (d.length > faceCirc * 0.3 && d.turn / d.length > 9 / FACE_R) return reject(SOFT, "details-scribble");
-      if (d.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "details-shape");
+      const dcore = faceInk(list, C, FACE_R * 0.55);
+      if (dcore.length > 2 * Math.PI * FACE_R * 0.55 * 1.2 && dcore.turn / dcore.length > 9 / FACE_R) return reject(SOFT, "details-scribble");
+      if (d.loops.some((l) => l.length > faceCirc * 0.22 && l.gap / l.length < 0.35 && l.compact > 0.03 && !isMuzzle(l.points, NOSE))) return reject(SOFT, "details-shape");
       if (d.corners >= 8) return reject(SOFT, "details-writing");
+      // sylwetka fallusa także przy niedomkniętym konturze
+      const bb = Array.from({ length: BINS }, () => []);
+      for (const [x, y] of pts) {
+        const a = (Math.atan2(y - C, x - C) + Math.PI * 2) % (Math.PI * 2);
+        bb[Math.floor((a / (Math.PI * 2)) * BINS) % BINS].push(Math.hypot(x - C, y - C));
+      }
+      const ob = bb.filter((b) => b.length).map((b) => Math.max(...b)).sort((p, q) => p - q);
+      if (ob.length >= 12 && phallicSilhouette(bb, pts, C, ob[Math.floor(ob.length / 2)]).flag) return reject(SOFT, "silhouette");
       return { ok: true };
     }
   }
@@ -662,11 +720,31 @@
       if (Math.hypot(x - C, y - C) < R) inside++;
     }
     const loops = [];
-    for (const st of resampleStrokes(list, 0.004)) {
+    const strokesR = resampleStrokes(list, 0.004);
+    // Zamalowanie (gęsty zygzak na małym polu: rumieniec, środek ucha) to detal:
+    // nie liczymy w nim kształtów ani „narożników liter”.
+    const isFill = strokesR.map((st) => {
+      let len = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < st.length; i++) {
+        const [x, y] = st[i];
+        if (i) len += Math.hypot(x - st[i - 1][0], y - st[i - 1][1]);
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const diag = Math.hypot(x1 - x0, y1 - y0);
+      return diag > 0 && len / diag > 4 && diag < 0.16;
+    });
+    for (const [si, st] of strokesR.entries()) {
       let prevA = null;
       let run = null; // ciągły kawałek kreski wewnątrz buzi
       const closeRun = () => {
-        if (run && run.length > 0) loops.push({ length: run.length, points: run.points, gap: Math.hypot(run.end[0] - run.start[0], run.end[1] - run.start[1]) });
+        if (run && run.length > 0 && !isFill[si]) {
+          // „zwartość”: pole obwiedzione przez kreskę / długość². Kółko ≈ 0,08,
+          // kształt U ≈ 0,07, a zygzak zamalowania prawie 0 (to nie kształt).
+          let area = 0;
+          const q = run.points;
+          for (let k = 0; k < q.length; k++) { const a = q[k], b = q[(k + 1) % q.length]; area += a[0] * b[1] - b[0] * a[1]; }
+          loops.push({ length: run.length, points: q, gap: Math.hypot(run.end[0] - run.start[0], run.end[1] - run.start[1]), compact: Math.abs(area / 2) / (run.length * run.length) });
+        }
         run = null;
       };
       for (let i = 1; i < st.length; i++) {
@@ -692,7 +770,8 @@
     }
     // ostre narożniki wewnątrz buzi: kierunek przed i po punkcie (okno ~0,016)
     let corners = 0;
-    for (const st of resampleStrokes(list, 0.004)) {
+    for (const [si, st] of strokesR.entries()) {
+      if (isFill[si]) continue;
       for (let i = 4; i < st.length - 4; i++) {
         const [x, y] = st[i];
         if (Math.hypot(x - C, y - C) >= R) continue;
@@ -711,7 +790,7 @@
     if (!inPolygon(nose, poly)) return false;
     const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
     const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-    return w >= h * 0.9;
+    return w >= h * 0.5;
   }
 
   function inPolygon([x, y], poly) {
